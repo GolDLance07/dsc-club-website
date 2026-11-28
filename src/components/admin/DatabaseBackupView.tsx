@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { dataEngine } from "@/lib/data-engine";
+import { getSystemSettings, updateSystemSettings } from "@/lib/firebase/settings";
+import { exportFullBackup, restoreFromBackup } from "@/lib/firebase/backup";
 import type { SystemSettings } from "@/types/models";
 import { Database, Download, Upload, CheckCircle2, AlertCircle, RefreshCw, Bell } from "lucide-react";
 
@@ -20,10 +21,12 @@ export const DatabaseBackupView: React.FC<DatabaseBackupViewProps> = ({
   useEffect(() => {
     const load = async () => {
       try {
-        const s = await dataEngine.getSystemSettings();
+        const s = await getSystemSettings();
         setSettings(s);
         setHeadline(s.announcementHeadline);
         setShowHeadline(s.showAnnouncement);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "Failed to load settings.");
       } finally {
         setLoading(false);
       }
@@ -36,18 +39,18 @@ export const DatabaseBackupView: React.FC<DatabaseBackupViewProps> = ({
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const updated = await dataEngine.updateSystemSettings(
+      const updated = await updateSystemSettings(
         {
           announcementHeadline: headline.trim(),
           showAnnouncement: showHeadline,
         },
-        actorEmail,
+        { email: actorEmail, role: "super_admin" },
       );
       setSettings(updated);
       setStatusMsg("Site headline banner updated successfully!");
       setTimeout(() => setStatusMsg(""), 3000);
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Failed to update headline.");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to update headline.");
     }
   };
 
@@ -55,7 +58,7 @@ export const DatabaseBackupView: React.FC<DatabaseBackupViewProps> = ({
     setStatusMsg("");
     setErrorMsg("");
     try {
-      const json = await dataEngine.exportFullDatabaseBackup();
+      const json = await exportFullBackup();
       const blob = new Blob([json], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -66,8 +69,11 @@ export const DatabaseBackupView: React.FC<DatabaseBackupViewProps> = ({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setStatusMsg("Full database backup downloaded successfully!");
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Export failed.");
+      updateSystemSettings({ lastBackupAt: new Date().toISOString() }, { email: actorEmail, role: "super_admin" })
+        .then(setSettings)
+        .catch(() => undefined);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Export failed.");
     }
   };
 
@@ -75,7 +81,11 @@ export const DatabaseBackupView: React.FC<DatabaseBackupViewProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!confirm("WARNING: Restoring from a backup will overwrite current database records. Proceed?")) {
+    if (
+      !confirm(
+        "Restore will overwrite system settings and re-create missing finance transactions from this backup. Events, registrations, applications and roles are not restored. Proceed?",
+      )
+    ) {
       return;
     }
 
@@ -83,15 +93,17 @@ export const DatabaseBackupView: React.FC<DatabaseBackupViewProps> = ({
     reader.onload = async () => {
       try {
         const content = reader.result as string;
-        const success = await dataEngine.restoreDatabaseBackup(content, actorEmail);
-        if (success) {
-          setStatusMsg("Database restored successfully from backup!");
-          setTimeout(() => window.location.reload(), 1500);
-        } else {
-          setErrorMsg("Failed to restore backup. Invalid file format.");
-        }
-      } catch (err: any) {
-        setErrorMsg("Restore failed: " + err?.message);
+        const result = await restoreFromBackup(content, { email: actorEmail, role: "super_admin" });
+        setStatusMsg(
+          `Restored settings and ${result.financeCreated} finance transaction(s)` +
+            (result.financeSkippedExisting ? ` (${result.financeSkippedExisting} already present)` : "") +
+            (result.skippedCollections.length
+              ? `. Not restored (server-protected): ${result.skippedCollections.join(", ")}.`
+              : "."),
+        );
+        setTimeout(() => window.location.reload(), 3000);
+      } catch (err) {
+        setErrorMsg("Restore failed: " + (err instanceof Error ? err.message : "Invalid file format."));
       }
     };
     reader.readAsText(file);
@@ -169,6 +181,13 @@ export const DatabaseBackupView: React.FC<DatabaseBackupViewProps> = ({
         <p className="text-xs text-slate-400 leading-relaxed">
           Create an offline JSON snapshot of all 7 collections (Events, Registrations, Hiring Applications,
           User Roles, Finance Ledgers, Activity Logs, and System Settings). No third-party backup service fees.
+          Restore brings back System Settings and missing Finance transactions; other collections are protected
+          by server-side rules and are kept as a read-only archive in the file.
+          {settings?.lastBackupAt && (
+            <span className="block mt-1 text-slate-500">
+              Last backup: {new Date(settings.lastBackupAt).toLocaleString()}
+            </span>
+          )}
         </p>
 
         <div className="flex flex-wrap items-center gap-4 pt-2">

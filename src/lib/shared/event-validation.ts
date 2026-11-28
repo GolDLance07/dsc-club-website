@@ -56,6 +56,23 @@ export interface EventLike {
   startDate?: unknown;
   endDate?: unknown;
   registrationDeadline?: unknown;
+  registrationFee?: unknown;
+}
+
+/** Upper bound (INR) for a single event registration fee. */
+export const MAX_REGISTRATION_FEE_INR = 100000;
+
+/**
+ * Returns true when the fee is absent (treated as free) or a whole-rupee amount within bounds.
+ */
+export function isValidRegistrationFee(fee: unknown): boolean {
+  if (fee === undefined || fee === null) return true;
+  return (
+    typeof fee === "number" &&
+    Number.isInteger(fee) &&
+    fee >= 0 &&
+    fee <= MAX_REGISTRATION_FEE_INR
+  );
 }
 
 /**
@@ -108,6 +125,12 @@ export function validateEventForPublish(event: EventLike): ValidationResult {
     errors.push("Registration deadline must be a valid ISO timestamp.");
   } else if (deadline > start) {
     errors.push("Registration deadline cannot occur after event starts.");
+  }
+
+  if (!isValidRegistrationFee(event.registrationFee)) {
+    errors.push(
+      `Registration fee must be a whole number of rupees between 0 and ${MAX_REGISTRATION_FEE_INR}.`
+    );
   }
 
   return {

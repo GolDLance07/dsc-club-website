@@ -25,4 +25,8 @@
   // Set them using Wrangler CLI before deployment:
   //   npx wrangler secret put FIREBASE_CLIENT_EMAIL
   //   npx wrangler secret put FIREBASE_PRIVATE_KEY
+  //   npx wrangler secret put RAZORPAY_KEY_ID          (rzp_test_... or rzp_live_...)
+  //   npx wrangler secret put RAZORPAY_KEY_SECRET
+  //   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
+  // For `npx wrangler dev`, put the same names in a local .dev.vars file (git-ignored).
 }

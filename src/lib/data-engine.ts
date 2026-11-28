@@ -1,10 +1,11 @@
 /**
- * DSC Data Engine — Dual-Engine Architecture (Appwrite Cloud + Reactive Local-First Cache)
- * Guarantees 100% operational uptime and zero-cost resilience.
+ * DSC Data Engine — Local-first (localStorage) store.
+ *
+ * Production data lives in Firestore (see src/lib/firebase/*). This engine is only the offline
+ * fallback used when Firebase is not configured (local development / demos), plus the static
+ * hiring-domain content (descriptions & questions) shown on the public hiring portal.
  */
 
-import { databases, storage, APPWRITE_DATABASE_ID } from "./appwrite";
-import { ID, Query } from "appwrite";
 import type {
   ClubEvent,
   RegistrationRecord,

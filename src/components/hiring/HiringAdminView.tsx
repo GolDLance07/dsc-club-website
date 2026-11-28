@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { dataEngine } from "@/lib/data-engine";
 import { isFirebaseConfigured, getRecruitmentApplications, updateCandidateEvaluation } from "@/lib/firebase";
+import { getSystemSettings, updateSystemSettings } from "@/lib/firebase/settings";
 import type { ApplicationRecord, ApplicationStatus, LeadDomain, RoleType, SystemSettings } from "@/types/models";
 import * as XLSX from "xlsx";
 import {
@@ -28,6 +29,7 @@ import {
   UserX,
   FileText,
 } from "lucide-react";
+import { ModalPortal } from "@/components/ui/modal-portal";
 
 interface HiringAdminViewProps {
   userRole?: string;
@@ -80,7 +82,7 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
         isFirebaseConfigured()
           ? getRecruitmentApplications(userRole as RoleType, leadDomain)
           : dataEngine.getApplications(userRole === "team_lead" ? leadDomain : undefined),
-        dataEngine.getSystemSettings(),
+        getSystemSettings(),
       ]);
       setApplications(apps);
       setSettings(sett);
@@ -102,16 +104,16 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
   const handleToggleHiring = async () => {
     if (!settings) return;
     const nextState = !settings.isHiringOpen;
-    const updated = await dataEngine.updateSystemSettings({ isHiringOpen: nextState }, actorEmail);
+    const updated = await updateSystemSettings({ isHiringOpen: nextState }, { email: actorEmail, role: userRole as RoleType });
     setSettings(updated);
   };
 
   // Update Hiring Deadline
   const handleDeadlineChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.value) return;
-    const updated = await dataEngine.updateSystemSettings(
+    const updated = await updateSystemSettings(
       { hiringDeadline: new Date(e.target.value).toISOString() },
-      actorEmail,
+      { email: actorEmail, role: userRole as RoleType },
     );
     setSettings(updated);
   };
@@ -636,7 +638,8 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
           CANDIDATE INSPECTION DRAWER / MODAL
           ========================================================================= */}
       {inspectingApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
+        <ModalPortal>
+        <div data-lenis-prevent className="fixed inset-0 z-[60] text-slate-100 font-sans flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
           <div className="glass-card rounded-3xl p-6 md:p-8 border border-white/20 w-full max-w-3xl max-h-[90vh] overflow-y-auto relative text-left">
             {/* Header */}
             <div className="flex items-start justify-between border-b border-white/10 pb-4 mb-6">
@@ -802,13 +805,15 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* =========================================================================
           BULK EMAIL / NOTIFICATION MODAL
           ========================================================================= */}
       {showBulkEmailModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
+        <ModalPortal>
+        <div data-lenis-prevent className="fixed inset-0 z-[60] text-slate-100 font-sans flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
           <div className="glass-card rounded-3xl p-6 md:p-8 border border-white/20 w-full max-w-xl text-left relative">
             <div className="flex justify-between items-center border-b border-white/10 pb-4 mb-4">
               <h3 className="text-lg font-bold text-white flex items-center gap-2">
@@ -885,6 +890,7 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

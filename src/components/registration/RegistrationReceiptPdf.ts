@@ -151,7 +151,13 @@ export async function generateRegistrationPdf(
     nextY + 24,
   );
   doc.text(
-    `Payment Status: ${reg.paymentStatus.toUpperCase()} ${reg.paymentUtr ? `(UTR: ${reg.paymentUtr})` : ""}`,
+    `Payment Status: ${reg.paymentStatus.toUpperCase()} ${
+      reg.razorpayPaymentId
+        ? `(Razorpay: ${reg.razorpayPaymentId})`
+        : reg.paymentUtr
+          ? `(UTR: ${reg.paymentUtr})`
+          : ""
+    }`,
     25,
     nextY + 31,
   );

@@ -1,6 +1,19 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { dataEngine } from "@/lib/data-engine";
-import type { ClubEvent, RegistrationRecord, TeamMember, ResidenceType, RegistrationType } from "@/types/models";
+import { getPublishedEvents } from "@/lib/firebase/events";
+import {
+  submitRegistration,
+  openRazorpayCheckout,
+  verifyRegistrationPayment,
+  waitForRegistrationConfirmation,
+  loadRazorpayCheckout,
+} from "@/lib/payments/razorpay";
+import type {
+  CentralizedClubEvent,
+  RegistrationRecord,
+  TeamMember,
+  ResidenceType,
+  RegistrationType,
+} from "@/types/models";
 import { QRCodeSVG } from "qrcode.react";
 import { generateRegistrationPdf } from "./RegistrationReceiptPdf";
 import {
@@ -11,8 +24,6 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
-  Copy,
-  Check,
   Download,
   Share2,
   Printer,
@@ -48,8 +59,12 @@ const BRANCH_OPTIONS = [
 
 const YEAR_OPTIONS = [DEFAULT_YEAR, "2nd Year", "3rd Year", "4th Year", "Postgraduate / Research"];
 
+/** Whole-rupee fee configured on the event (0 / absent = free). */
+const feeOf = (evt: CentralizedClubEvent | null | undefined): number =>
+  evt && typeof evt.registrationFee === "number" && evt.registrationFee > 0 ? evt.registrationFee : 0;
+
 export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialEventId }) => {
-  const [events, setEvents] = useState<ClubEvent[]>([]);
+  const [events, setEvents] = useState<CentralizedClubEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string>(initialEventId || "");
   const [loading, setLoading] = useState(true);
 
@@ -96,8 +111,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
   const [otpNotice, setOtpNotice] = useState<string>("");
 
   // Payment State
-  const [paymentUtr, setPaymentUtr] = useState<string>("");
-  const [copiedUpi, setCopiedUpi] = useState<boolean>(false);
+  const [paymentNotice, setPaymentNotice] = useState<string>("");
 
   // Submission State
   const [submitting, setSubmitting] = useState(false);
@@ -116,8 +130,8 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const all = await dataEngine.getClubEvents();
-        const activeOnly = all.filter((e) => e.isRegistrationOpen);
+        const all = await getPublishedEvents();
+        const activeOnly = all.filter((e) => e.isRegistrationOpen !== false && !e.externalRegistrationUrl);
         setEvents(activeOnly);
 
         if (!selectedEventId && activeOnly.length > 0) {
@@ -133,12 +147,6 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
       }
     };
     fetchEvents();
-
-    const handleDataChange = () => {
-      fetchEvents();
-    };
-    window.addEventListener("dsc_data_change", handleDataChange);
-    return () => window.removeEventListener("dsc_data_change", handleDataChange);
   }, [selectedEventId]);
 
   // Active Selected Event Object
@@ -223,12 +231,13 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
     }
   };
 
-  const handleCopyUpi = () => {
-    if (!activeEvent?.upiId) return;
-    navigator.clipboard.writeText(activeEvent.upiId);
-    setCopiedUpi(true);
-    setTimeout(() => setCopiedUpi(false), 2000);
-  };
+  const activeFee = feeOf(activeEvent);
+  const isPaidEvent = activeFee > 0;
+
+  // Warm up the Razorpay Checkout script for paid events so the modal opens instantly.
+  useEffect(() => {
+    if (isPaidEvent) loadRazorpayCheckout().catch(() => undefined);
+  }, [isPaidEvent]);
 
   const handleTeammateChange = (index: number, field: keyof TeamMember, value: string) => {
     setTeammates((prev) => {
@@ -280,18 +289,17 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
       }
     }
 
-    if (activeEvent.isPaidEvent && activeEvent.registrationFee > 0) {
-      if (!paymentUtr.trim() || paymentUtr.trim().length < 6) {
-        setErrorMessage("Please enter the 12-digit UPI Transaction Reference (UTR / Bank Ref Number).");
-        return;
-      }
+    if (isPaidEvent && isCapacityFull) {
+      setErrorMessage("This event is full. Paid registrations are closed.");
+      return;
     }
 
     setSubmitting(true);
+    setPaymentNotice("");
     try {
-      const created = await dataEngine.createRegistration({
+      // 1. Worker validates details, reads the fee from Firestore and (for paid events) creates a Razorpay order.
+      const { registration, checkout } = await submitRegistration({
         eventId: activeEvent.id,
-        eventTitle: activeEvent.title,
         regType,
         fullName: fullName.trim(),
         regNumber: regNumber.trim().toUpperCase(),
@@ -304,15 +312,45 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
         teamName: regType === "team" ? teamName.trim() : undefined,
         teamSize: regType === "team" ? teamSize : 1,
         teamMembers: regType === "team" ? teammates : undefined,
-        paymentStatus: activeEvent.isPaidEvent ? "pending_verification" : "free",
-        paymentUtr: activeEvent.isPaidEvent ? paymentUtr.trim() : undefined,
-        paymentAmount: activeEvent.isPaidEvent ? activeEvent.registrationFee : 0,
-        registrationStatus: isCapacityFull ? "waitlisted" : "confirmed",
       });
 
-      setSubmissionSuccess(created);
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Failed to submit registration. Please try again.");
+      if (!checkout) {
+        setSubmissionSuccess(registration);
+        return;
+      }
+
+      // 2. Paid event: open Razorpay Checkout.
+      const outcome = await openRazorpayCheckout(checkout);
+      if (outcome.status === "dismissed") {
+        setPaymentNotice(
+          "Payment was cancelled, so your registration is not confirmed yet. Submit again whenever you are ready to pay.",
+        );
+        return;
+      }
+      if (outcome.status === "failed") {
+        setErrorMessage(`Payment failed: ${outcome.reason} Please try again.`);
+        return;
+      }
+
+      // 3. Server-side signature verification + capture. If it can't be reached, the webhook confirms it.
+      setPaymentNotice("Payment received. Verifying with Razorpay...");
+      try {
+        const verified = await verifyRegistrationPayment(registration.id, outcome.response);
+        setSubmissionSuccess(verified.registration);
+      } catch (verifyErr) {
+        const confirmed = await waitForRegistrationConfirmation(registration.id);
+        if (confirmed && confirmed.registrationStatus === "confirmed") {
+          setSubmissionSuccess(confirmed);
+        } else {
+          setErrorMessage(
+            `${verifyErr instanceof Error ? verifyErr.message : "Payment verification failed."} ` +
+              `If money was deducted, it will be confirmed automatically or refunded. Keep your Razorpay payment ID (${outcome.response.razorpay_payment_id}) and contact the organisers.`,
+          );
+        }
+      }
+      setPaymentNotice("");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to submit registration. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -324,7 +362,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
     setIsOtpSent(false);
     setEnteredOtp("");
     setGeneratedOtp("");
-    setPaymentUtr("");
+    setPaymentNotice("");
     setFullName("");
     setRegNumber("");
     setEmail("");
@@ -430,11 +468,15 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
               <div>
                 <span className="text-slate-500 block text-[10px]">PAYMENT STATUS</span>
                 <span className="font-semibold text-slate-900 uppercase">
-                  {submissionSuccess.paymentStatus === "free" ? "Free Admission" : "Verified Payment"}
+                  {submissionSuccess.paymentStatus === "free"
+                    ? "Free Admission"
+                    : submissionSuccess.paymentStatus === "paid"
+                      ? `Paid ₹${submissionSuccess.paymentAmount}`
+                      : submissionSuccess.paymentStatus}
                 </span>
-                {submissionSuccess.paymentUtr && (
+                {submissionSuccess.razorpayPaymentId && (
                   <span className="text-slate-500 font-mono text-[10px] block">
-                    UTR: {submissionSuccess.paymentUtr}
+                    Payment ID: {submissionSuccess.razorpayPaymentId}
                   </span>
                 )}
               </div>
@@ -527,7 +569,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
             >
               {events.map((evt) => (
                 <option key={evt.id} value={evt.id}>
-                  {evt.title} ({evt.isPaidEvent ? `₹${evt.registrationFee}` : "FREE"})
+                  {evt.title} ({feeOf(evt) > 0 ? `₹${feeOf(evt)}` : "FREE"})
                 </option>
               ))}
             </select>
@@ -542,16 +584,16 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
             <div className="flex-1">
               <div className="flex items-center gap-3 mb-2">
                 <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold tracking-widest uppercase bg-blue-50 text-[#0052cc] border border-blue-200">
-                  {activeEvent.tag}
+                  {activeEvent.category}
                 </span>
                 <span
                   className={`px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest ${
-                    activeEvent.isPaidEvent
+                    isPaidEvent
                       ? "bg-amber-50 text-amber-700 border border-amber-200"
                       : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   }`}
                 >
-                  {activeEvent.isPaidEvent ? `Registration Fee: ₹${activeEvent.registrationFee}` : "Free Admission"}
+                  {isPaidEvent ? `Registration Fee: ₹${activeFee}` : "Free Admission"}
                 </span>
               </div>
 
@@ -562,7 +604,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
               <div className="flex flex-wrap gap-4 text-xs text-slate-600 mb-4">
                 <span className="flex items-center gap-1.5">
                   <Calendar className="size-3.5 text-[#0052cc]" />
-                  {new Date(activeEvent.eventDate).toLocaleDateString("en-IN", {
+                  {new Date(activeEvent.startDate).toLocaleDateString("en-IN", {
                     weekday: "short",
                     year: "numeric",
                     month: "short",
@@ -635,7 +677,15 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
             <div className="mt-6 flex items-center gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
               <AlertCircle className="size-4 shrink-0 text-amber-500" />
               <span>
-                <strong>Capacity Limit Reached:</strong> Hall capacity is full. Any registrations submitted now will be placed on the official <strong>Priority Waitlist</strong>.
+                {isPaidEvent ? (
+                  <>
+                    <strong>Sold Out:</strong> All paid seats for this event have been taken.
+                  </>
+                ) : (
+                  <>
+                    <strong>Capacity Limit Reached:</strong> Hall capacity is full. Any registrations submitted now will be placed on the official <strong>Priority Waitlist</strong>.
+                  </>
+                )}
               </span>
             </div>
           )}
@@ -1017,80 +1067,23 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
           </div>
         )}
 
-        {/* Step 4: Zero-Cost NPCI UPI Payment (If Paid Event) */}
-        {activeEvent?.isPaidEvent && activeEvent.registrationFee > 0 && (
+        {/* Step 4: Secure Online Payment via Razorpay (If Paid Event) */}
+        {isPaidEvent && (
           <div className="mb-8 p-6 rounded-3xl bg-slate-50 border border-slate-200 shadow-sm">
-            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#0052cc] mb-4 font-bold">
-              <CreditCard className="size-4" /> ZERO-FEE REGISTRATION PAYMENT (₹{activeEvent.registrationFee})
+            <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#0052cc] mb-3 font-bold">
+              <CreditCard className="size-4" /> REGISTRATION PAYMENT (₹{activeFee})
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
-              {/* Dynamic NPCI UPI QR */}
-              <div className="flex flex-col items-center p-5 rounded-2xl bg-white border border-slate-200 text-slate-900 shadow-xs">
-                <QRCodeSVG
-                  value={`upi://pay?pa=${activeEvent.upiId || "dscvitb@upi"}&pn=${encodeURIComponent(
-                    activeEvent.upiPayeeName || "DSC VIT Bhopal",
-                  )}&am=${activeEvent.registrationFee}&cu=INR`}
-                  size={160}
-                  level="M"
-                  fgColor="#0052cc"
-                  bgColor="#ffffff"
-                />
-                <span className="text-[10px] font-mono font-bold mt-2 text-slate-600">
-                  SCAN WITH ANY UPI APP (GPay / PhonePe / Paytm)
-                </span>
-                <span className="text-xs font-bold text-[#0052cc] mt-0.5">
-                  Amount: ₹{activeEvent.registrationFee}
-                </span>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              After you submit, a secure Razorpay checkout opens to pay <strong>₹{activeFee}</strong>
+              {regType === "team" ? " for your whole team" : ""} via UPI, card, or netbanking. Your pass is issued
+              only after the payment is verified.
+            </p>
+            {paymentNotice && (
+              <div className="mt-3 flex items-center gap-2 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
+                <ShieldCheck className="size-4 shrink-0" />
+                <span>{paymentNotice}</span>
               </div>
-
-              {/* UPI Details & UTR Input */}
-              <div className="space-y-4">
-                <div className="p-3 rounded-xl bg-white border border-slate-200 shadow-xs">
-                  <span className="text-[10px] text-slate-500 block mb-0.5 font-medium">CLUB UPI VPA ID</span>
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-slate-900 text-xs">
-                      {activeEvent.upiId || "dscvitb@upi"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleCopyUpi}
-                      className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0052cc] text-xs flex items-center gap-1 cursor-pointer transition-colors"
-                    >
-                      {copiedUpi ? <Check className="size-3" /> : <Copy className="size-3" />}
-                      <span>{copiedUpi ? "Copied" : "Copy"}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <a
-                  href={`upi://pay?pa=${activeEvent.upiId || "dscvitb@upi"}&pn=${encodeURIComponent(
-                    activeEvent.upiPayeeName || "DSC VIT Bhopal",
-                  )}&am=${activeEvent.registrationFee}&cu=INR`}
-                  className="block w-full text-center py-2.5 px-4 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-bold text-xs hover:bg-blue-100 transition-colors shadow-xs"
-                >
-                  Open in UPI App (Mobile)
-                </a>
-
-                <div>
-                  <label className="text-xs text-slate-700 block mb-1 font-medium">
-                    12-Digit UPI Transaction Reference / UTR *
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={12}
-                    placeholder="e.g. 429188201928"
-                    value={paymentUtr}
-                    onChange={(e) => setPaymentUtr(e.target.value.replace(/\D/g, ""))}
-                    className="w-full bg-white border border-slate-200 text-slate-900 font-mono rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none tracking-wider shadow-xs"
-                    required
-                  />
-                  <span className="text-[10px] text-slate-500 block mt-1">
-                    Find this 12-digit number in your payment confirmation screen.
-                  </span>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
         )}
 
@@ -1099,6 +1092,8 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
           <div className="text-xs text-slate-600">
             {!isOtpVerified ? (
               <span className="text-amber-700 font-medium">⚠️ Verify email OTP before submitting</span>
+            ) : isCapacityFull && isPaidEvent ? (
+              <span className="text-amber-700 font-medium">This event is sold out</span>
             ) : isCapacityFull ? (
               <span className="text-amber-700 font-medium">Submitting entry to Priority Waitlist</span>
             ) : (
@@ -1108,16 +1103,23 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
 
           <button
             type="submit"
-            disabled={submitting || isDeadlinePassed || !isOtpVerified}
+            disabled={submitting || isDeadlinePassed || !isOtpVerified || (isPaidEvent && isCapacityFull)}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 transition-all shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {submitting ? (
               <>
                 <RefreshCw className="size-4 animate-spin" />
-                <span>Processing Ticket...</span>
+                <span>{isPaidEvent ? "Processing Payment..." : "Processing Ticket..."}</span>
               </>
             ) : isDeadlinePassed ? (
               <span>Registrations Closed</span>
+            ) : isPaidEvent && isCapacityFull ? (
+              <span>Sold Out</span>
+            ) : isPaidEvent ? (
+              <>
+                <span>Proceed to Pay ₹{activeFee}</span>
+                <ArrowRight className="size-4" />
+              </>
             ) : isCapacityFull ? (
               <>
                 <span>Submit to Waitlist</span>

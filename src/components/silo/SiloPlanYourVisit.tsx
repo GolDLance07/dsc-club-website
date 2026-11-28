@@ -95,7 +95,7 @@ const visitTabs: VisitTab[] = [
 
 export const SiloPlanYourVisit: React.FC = () => {
   const [activeTab, setActiveTab] = useState<number>(1);
-  const selectedTab = visitTabs.find((t) => t.id === activeTab) || visitTabs[0];
+  const selectedTab = visitTabs.find((t) => t.id === activeTab) ?? visitTabs[0]!;
 
   return (
     <section id="visit" className="w-full py-8 sm:py-12 px-4 sm:px-8 max-w-7xl mx-auto">

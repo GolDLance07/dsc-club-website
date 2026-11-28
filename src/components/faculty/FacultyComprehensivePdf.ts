@@ -7,7 +7,7 @@
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import type {
-  ClubEvent,
+  CentralizedClubEvent,
   RegistrationRecord,
   ApplicationRecord,
   FinanceSheet,
@@ -17,7 +17,7 @@ import type {
 interface FacultyReportData {
   facultyName: string;
   facultyEmail: string;
-  events: ClubEvent[];
+  events: CentralizedClubEvent[];
   registrations: RegistrationRecord[];
   applications: ApplicationRecord[];
   sheets: FinanceSheet[];
@@ -158,11 +158,11 @@ export function generateFacultyComprehensivePdf(data: FacultyReportData): void {
 
   const eventTableBody = data.events.map((e) => [
     e.title,
-    new Date(e.eventDate).toLocaleDateString("en-IN"),
+    new Date(e.startDate).toLocaleDateString("en-IN"),
     e.venue,
     `${e.currentRegistrations} / ${e.maxCapacity}`,
-    e.isPaidEvent ? `INR ${e.registrationFee}` : "Free Event",
-    e.isRegistrationOpen ? "Registration Open" : "Closed",
+    (e.registrationFee ?? 0) > 0 ? `INR ${e.registrationFee}` : "Free Event",
+    e.status === "published" && e.isRegistrationOpen !== false ? "Registration Open" : e.status === "archived" ? "Archived" : e.status === "draft" ? "Draft" : "Closed",
   ]);
 
   autoTable(doc, {

@@ -77,6 +77,7 @@ const photos = [
 
 function Gallery() {
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
+  const lightboxPhoto = activePhoto !== null ? photos[activePhoto] : undefined;
 
   return (
     <div className="min-h-screen bg-transparent text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900">
@@ -149,7 +150,7 @@ function Gallery() {
       <FooterSection />
 
       {/* Lightbox Modal */}
-      {activePhoto !== null && (
+      {lightboxPhoto && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
           onClick={() => setActivePhoto(null)}
@@ -167,14 +168,14 @@ function Gallery() {
             </button>
 
             <img
-              src={photos[activePhoto].img}
-              alt={photos[activePhoto].tag}
+              src={lightboxPhoto.img}
+              alt={lightboxPhoto.tag}
               className="w-full h-auto max-h-[75vh] object-contain rounded-2xl"
             />
 
             <div className="p-4 flex items-center justify-between font-mono text-xs text-slate-600">
-              <span className="text-slate-900 font-bold">{photos[activePhoto].tag}</span>
-              <span className="text-[#0052cc] font-semibold">{photos[activePhoto].category}</span>
+              <span className="text-slate-900 font-bold">{lightboxPhoto.tag}</span>
+              <span className="text-[#0052cc] font-semibold">{lightboxPhoto.category}</span>
             </div>
           </div>
         </div>

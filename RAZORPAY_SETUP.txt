@@ -1,0 +1,322 @@
+================================================================================
+ RAZORPAY SETUP GUIDE — DSC VIT Bhopal Website
+================================================================================
+
+This guide explains how to connect the website's event payments to a Razorpay
+account, step by step. Follow the parts that apply to you:
+
+  Part 1  How payments work (read once)
+  Part 2  Before you start
+  Part 3  Get your Razorpay keys (Test Mode)
+  Part 4  Put the keys in the Cloudflare Worker
+  Part 5  Deploy the Worker and Firestore rules
+  Part 6  Add the webhook in the Razorpay Dashboard
+  Part 7  Make a paid event and test a payment
+  Part 8  Going live (real money)
+  Part 9  Changing / rotating keys
+  Part 10 Running it on your own computer (developers)
+  Part 11 Troubleshooting
+  Part 12 Security rules — please read
+
+Razorpay sometimes renames Dashboard menus. If a menu below is not exactly
+where this guide says, look under "Account & Settings" or use the Dashboard
+search bar.
+
+
+--------------------------------------------------------------------------------
+ PART 1 — HOW PAYMENTS WORK
+--------------------------------------------------------------------------------
+
+  1. An admin sets a "Registration Fee (₹)" on an event in Admin → Events.
+     0 means free.
+  2. A student fills the form at /register and clicks "Proceed to Pay".
+  3. Our Cloudflare Worker reads the fee from Firestore (the browser cannot
+     change the price) and creates a Razorpay order.
+  4. Razorpay's payment window opens (UPI, cards, netbanking).
+  5. After payment, the Worker checks Razorpay's signature and confirms the
+     payment with Razorpay, then marks the registration "confirmed".
+  6. Backup: Razorpay also calls our webhook. If the student closed the tab
+     before step 5, the webhook confirms the registration instead.
+
+  Where the secrets live:
+    - Production: Cloudflare Worker secrets (never in the code or GitHub).
+    - Your computer: a .dev.vars file (git-ignored).
+  The website frontend needs NO Razorpay setting at all.
+
+
+--------------------------------------------------------------------------------
+ PART 2 — BEFORE YOU START
+--------------------------------------------------------------------------------
+
+  You need:
+    [ ] A Razorpay account (razorpay.com). Test Mode works without KYC.
+        Live Mode (real money) needs KYC to be approved.
+    [ ] Access to the club's Cloudflare account (permission to edit Workers).
+    [ ] Access to the Firebase project "dscvitb-ac7bf" (to deploy rules).
+    [ ] Node.js 22+ installed, and this project cloned.
+
+  In the project folder, run once:
+      npm install
+      npx wrangler login
+      npx firebase login
+
+  Note: use "npm install", not "npm ci" (the lock file is out of sync).
+
+
+--------------------------------------------------------------------------------
+ PART 3 — GET YOUR RAZORPAY KEYS (TEST MODE)
+--------------------------------------------------------------------------------
+
+  1. Log in to the Razorpay Dashboard.
+  2. Switch to TEST MODE (toggle at the top of the Dashboard).
+  3. Go to: Account & Settings → API Keys → Generate Key
+     (or "Regenerate Key" if one already exists).
+  4. Copy both values:
+       Key ID      — looks like  rzp_test_XXXXXXXXXXXX
+       Key Secret  — shown ONLY ONCE. Copy it now.
+  5. Keep them somewhere safe for the next part (a password manager).
+     Do NOT save them in a file inside this project.
+
+
+--------------------------------------------------------------------------------
+ PART 4 — PUT THE KEYS IN THE CLOUDFLARE WORKER
+--------------------------------------------------------------------------------
+
+  First, create a webhook secret (any long random string). Run:
+
+      node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+
+  Save the output — you need it here AND in Part 6.
+
+  Now run these three commands in the project folder. Each one asks you to
+  paste a value:
+
+      npx wrangler secret put RAZORPAY_KEY_ID           (paste the Key ID)
+      npx wrangler secret put RAZORPAY_KEY_SECRET       (paste the Key Secret)
+      npx wrangler secret put RAZORPAY_WEBHOOK_SECRET   (paste the webhook secret)
+
+  Check they exist (shows names only, never values):
+
+      npx wrangler secret list
+
+  The Worker also needs FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY.
+  These should already be set. If "secret list" does not show them, see
+  Part 9 → "Firebase service account".
+
+
+--------------------------------------------------------------------------------
+ PART 5 — DEPLOY THE WORKER AND FIRESTORE RULES
+--------------------------------------------------------------------------------
+
+  Only needed after code changes (the first time, and whenever payment code
+  changes). Changing secrets alone does NOT need a deploy.
+
+      npx wrangler deploy
+      npx firebase deploy --only firestore:rules
+
+  Check the Worker is up — open this in a browser:
+
+      https://dsc-event-lifecycle-worker.dsc-club-vitb.workers.dev/api/health
+
+  You should see  "status":"ok".
+
+  Also make sure the website's hosting (Vercel / Cloudflare Pages) has:
+      VITE_WORKER_API_URL = https://dsc-event-lifecycle-worker.dsc-club-vitb.workers.dev
+  and that ALLOWED_ORIGIN in wrangler.jsonc matches the website's address.
+
+
+--------------------------------------------------------------------------------
+ PART 6 — ADD THE WEBHOOK IN THE RAZORPAY DASHBOARD
+--------------------------------------------------------------------------------
+
+  1. In the Razorpay Dashboard (still in TEST MODE), go to:
+       Account & Settings → Webhooks → + Add New Webhook
+  2. Fill in:
+       Webhook URL:
+         https://dsc-event-lifecycle-worker.dsc-club-vitb.workers.dev/api/payments/webhook
+       Secret:
+         the SAME webhook secret you used in Part 4
+       Alert email:
+         a club email that someone reads (Razorpay emails it if webhooks fail)
+       Active events — tick these three:
+         [x] payment.captured
+         [x] order.paid
+         [x] payment.failed
+  3. Click "Create Webhook".
+
+  If the secret here and the RAZORPAY_WEBHOOK_SECRET in the Worker do not
+  match exactly, every webhook will be rejected.
+
+
+--------------------------------------------------------------------------------
+ PART 7 — MAKE A PAID EVENT AND TEST A PAYMENT
+--------------------------------------------------------------------------------
+
+  1. Sign in at /admin as a super_admin → Events → create an event.
+  2. Set "Registration Fee (₹)" to a small amount, e.g. 10.
+  3. Fill the other required fields and Publish the event.
+  4. Open the public site → the event → "Register" (or go to /register).
+  5. Fill the form, verify the email code, click "Proceed to Pay ₹10".
+  6. In the Razorpay window, pay with test details. Razorpay's docs list test
+     cards and test UPI IDs (search "Razorpay test cards"). The test UPI ID
+     success@razorpay usually simulates a successful payment.
+  7. You should see "Registration Confirmed!" with a Payment ID.
+
+  Then check all three places:
+    [ ] Admin → Registrations: status "confirmed", payment "paid".
+    [ ] Admin → Events: the event's registration count went up by 1.
+    [ ] Razorpay Dashboard → Webhooks → your webhook: latest delivery
+        shows success (2xx).
+
+  Also try closing the payment window without paying — the page should say
+  the payment was cancelled and the registration is not confirmed.
+
+
+--------------------------------------------------------------------------------
+ PART 8 — GOING LIVE (REAL MONEY)
+--------------------------------------------------------------------------------
+
+  Do this only after Part 7 works and Razorpay KYC is approved.
+
+  1. In the Razorpay Dashboard, switch to LIVE MODE.
+  2. Generate Live keys (Account & Settings → API Keys). Key ID starts with
+     rzp_live_
+  3. Create a NEW webhook secret (Part 4 command) — do not reuse the test one.
+  4. In LIVE MODE, add the webhook again (Part 6). Live and Test Mode have
+     separate webhooks.
+  5. Replace all three Worker secrets with the live values:
+        npx wrangler secret put RAZORPAY_KEY_ID
+        npx wrangler secret put RAZORPAY_KEY_SECRET
+        npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
+  6. Test with a real ₹1 payment on a test event, then refund it from the
+     Razorpay Dashboard (Transactions → Payments → the payment → Refund).
+  7. Check Razorpay settings → Payment Capture is set to automatic.
+     (Our Worker can also capture payments itself, so this is a safety net.)
+
+  Test Mode registrations do not carry over to Live Mode.
+
+
+--------------------------------------------------------------------------------
+ PART 9 — CHANGING / ROTATING KEYS
+--------------------------------------------------------------------------------
+
+  Do this when keys may have leaked, when someone with access leaves the club,
+  or when switching accounts. Pick a quiet time — payments in progress during
+  the switch may fail.
+
+  Razorpay API keys:
+    1. Dashboard (correct mode) → Account & Settings → API Keys →
+       Regenerate Key. Copy the new Key ID and Key Secret.
+    2. IMMEDIATELY run:
+          npx wrangler secret put RAZORPAY_KEY_ID
+          npx wrangler secret put RAZORPAY_KEY_SECRET
+       (The old keys stop working as soon as you regenerate, so be quick.)
+
+  Webhook secret:
+    1. Create a new secret (Part 4 command).
+    2. Dashboard → Webhooks → edit the webhook → paste the new secret → Save.
+    3. IMMEDIATELY run:
+          npx wrangler secret put RAZORPAY_WEBHOOK_SECRET
+
+  Firebase service account (only if needed):
+    1. Firebase Console → Project Settings → Service accounts →
+       Generate new private key (downloads a JSON file).
+    2. Run, pasting values from the JSON ("client_email" and "private_key",
+       including the BEGIN/END lines):
+          npx wrangler secret put FIREBASE_CLIENT_EMAIL
+          npx wrangler secret put FIREBASE_PRIVATE_KEY
+    3. Delete the downloaded JSON file afterwards, and delete the old key in
+       Google Cloud Console → IAM → Service Accounts → Keys.
+
+  After any change:
+    [ ] npx wrangler secret list   (names are there)
+    [ ] Make one small test payment (Part 7)
+    [ ] Update your own .dev.vars if you use one (Part 10)
+    [ ] Delete any old copies of the keys
+
+
+--------------------------------------------------------------------------------
+ PART 10 — RUNNING IT ON YOUR OWN COMPUTER (DEVELOPERS)
+--------------------------------------------------------------------------------
+
+  Use TEST keys only. Ask a maintainer to share them privately (password
+  manager or direct message) or create your own free Razorpay test account.
+
+  1. Copy .env.example to .env and fill in the VITE_FIREBASE_* values
+     (Firebase Console → Project Settings → General → Your apps).
+     Also set:
+        VITE_WORKER_API_URL=http://localhost:8787
+  2. Copy .dev.vars.example to .dev.vars and fill in all values
+     (Firebase service account + Razorpay test keys + webhook secret).
+     Keep  ALLOWED_ORIGIN=http://localhost:3000
+  3. Start the Worker in one terminal:
+        npx wrangler dev
+  4. Start the website in another terminal:
+        npm run dev
+  5. Open http://localhost:3000/register
+
+  Notes:
+    - Razorpay cannot reach "localhost", so webhooks do not fire locally.
+      Payments still confirm through the browser. To test webhooks, use the
+      deployed Worker.
+    - Local dev still talks to the real Firestore database. Use test events.
+    - Automated tests need no keys at all:
+        npm run test:payments
+
+
+--------------------------------------------------------------------------------
+ PART 11 — TROUBLESHOOTING
+--------------------------------------------------------------------------------
+
+  "Online payments are not configured on the server"
+      → RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET missing. Redo Part 4.
+
+  "Payment gateway request failed (HTTP 401)"
+      → Wrong Key ID / Key Secret, or a Test key mixed with a Live key.
+        Set both again, from the same mode.
+
+  "Payment signature verification failed"
+      → RAZORPAY_KEY_SECRET does not match the RAZORPAY_KEY_ID. Set both again.
+
+  Webhook deliveries fail with 400 in the Razorpay Dashboard
+      → Webhook secret in Razorpay and RAZORPAY_WEBHOOK_SECRET differ.
+        Redo Part 9 → "Webhook secret".
+
+  Webhook deliveries fail with 500
+      → Usually Firebase credentials. Check FIREBASE_CLIENT_EMAIL /
+        FIREBASE_PRIVATE_KEY. See live logs with:  npx wrangler tail
+
+  "Registration API is not reachable" (local dev)
+      → npx wrangler dev is not running, or VITE_WORKER_API_URL is not set to
+        http://localhost:8787. Restart npm run dev after editing .env.
+
+  Browser console shows a CORS error
+      → ALLOWED_ORIGIN (wrangler.jsonc, or .dev.vars locally) does not match
+        the website address. Fix it and redeploy (npx wrangler deploy).
+
+  Student paid but the registration still shows "pending_payment"
+      → Check Razorpay → Webhooks for failed deliveries and fix the cause;
+        Razorpay retries automatically. Look up the payment in Razorpay →
+        Transactions → Payments. If needed, refund it from there.
+
+  The event shows "Sold Out"
+      → Paid events stop accepting registrations at Max Capacity. Raise the
+        capacity in Admin → Events if you want more seats.
+
+
+--------------------------------------------------------------------------------
+ PART 12 — SECURITY RULES (PLEASE READ)
+--------------------------------------------------------------------------------
+
+  - NEVER put Key Secret, webhook secret, or Firebase private key in:
+    the code, GitHub, .env, screenshots, group chats, or email.
+  - NEVER give any secret a name starting with VITE_ — those are sent to
+    every visitor's browser.
+  - Only the Key ID is public. Even so, set it through wrangler like the rest.
+  - Do not keep key files (like razorpay_keys.txt) in the project folder.
+    Once keys are in Cloudflare, delete local copies.
+  - If a secret leaks, rotate it right away (Part 9).
+  - Refunds are done in the Razorpay Dashboard, not on the website.
+  - Give Razorpay Dashboard access only to people who need it.
+
+================================================================================

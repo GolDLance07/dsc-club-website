@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { dataEngine } from "@/lib/data-engine";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
+import { submitCandidateApplication } from "@/lib/firebase/recruitment";
+import { getSystemSettings, SETTINGS_CHANGED_EVENT } from "@/lib/firebase/settings";
 import type { HiringDomain, LeadDomain, SystemSettings, ApplicationRecord } from "@/types/models";
 import {
   Clock,
@@ -93,7 +96,8 @@ export const HiringPortal: React.FC = () => {
     const initData = async () => {
       try {
         const [currSettings, currDomains] = await Promise.all([
-          dataEngine.getSystemSettings(),
+          getSystemSettings(),
+          // Hiring domain descriptions & questions are static site content bundled with the app.
           dataEngine.getHiringDomains(),
         ]);
         setSettings(currSettings);
@@ -109,7 +113,7 @@ export const HiringPortal: React.FC = () => {
     const handleSync = async () => {
       try {
         const [currSettings, currDomains] = await Promise.all([
-          dataEngine.getSystemSettings(),
+          getSystemSettings(),
           dataEngine.getHiringDomains(),
         ]);
         setSettings(currSettings);
@@ -120,7 +124,11 @@ export const HiringPortal: React.FC = () => {
     };
 
     window.addEventListener("dsc_data_change", handleSync);
-    return () => window.removeEventListener("dsc_data_change", handleSync);
+    window.addEventListener(SETTINGS_CHANGED_EVENT, handleSync);
+    return () => {
+      window.removeEventListener("dsc_data_change", handleSync);
+      window.removeEventListener(SETTINGS_CHANGED_EVENT, handleSync);
+    };
   }, []);
 
   // Countdown timer
@@ -175,8 +183,14 @@ export const HiringPortal: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage("Resume file size exceeds 5MB limit. Please upload a smaller PDF.");
+    // Resumes are stored inline in the Firestore application document (1 MiB limit, base64 adds ~33%).
+    const maxBytes = isFirebaseConfigured() ? 600 * 1024 : 5 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setErrorMessage(
+        isFirebaseConfigured()
+          ? "Resume must be under 600 KB. Compress the PDF, or share a link to it in the Portfolio URL field."
+          : "Resume file size exceeds 5MB limit. Please upload a smaller PDF.",
+      );
       return;
     }
 
@@ -224,7 +238,7 @@ export const HiringPortal: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const created = await dataEngine.submitHiringApplication({
+      const payload = {
         fullName: fullName.trim(),
         registrationNumber: regNumber.trim().toUpperCase(),
         email: email.trim().toLowerCase(),
@@ -240,11 +254,22 @@ export const HiringPortal: React.FC = () => {
         resumeFileUrl: resumeDataUrl || undefined,
         whyJoin: whyJoin.trim(),
         domainAnswers,
-      });
+      };
 
-      setSubmittedApp(created);
-    } catch (err: any) {
-      setErrorMessage(err?.message || "Application submission failed. Please try again.");
+      if (isFirebaseConfigured()) {
+        // Public submissions go to Firestore /hiring_applications, which the admin Recruitment tab reads.
+        const appId = await submitCandidateApplication(payload);
+        setSubmittedApp({
+          ...payload,
+          id: appId,
+          status: "applied",
+          submittedAt: new Date().toISOString(),
+        });
+      } else {
+        setSubmittedApp(await dataEngine.submitHiringApplication(payload));
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Application submission failed. Please try again.");
     } finally {
       setSubmitting(false);
     }

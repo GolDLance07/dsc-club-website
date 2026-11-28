@@ -227,7 +227,8 @@ export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }
               </a>
             ) : (
               <Link
-                to="/register"
+                to="/register/$eventId"
+                params={{ eventId: event.id }}
                 onClick={onClose}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-mono text-xs font-bold uppercase px-8 py-3 rounded-full transition-all shadow-md cursor-pointer"
               >

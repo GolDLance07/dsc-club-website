@@ -38,11 +38,12 @@ export interface PublicCandidateSubmission {
   branch?: string;
   year?: string;
   primaryTeam: LeadDomain;
-  secondaryTeam?: LeadDomain;
-  portfolioUrl?: string;
-  githubUrl?: string;
-  linkedinUrl?: string;
-  resumeFileUrl?: string;
+  secondaryTeam?: LeadDomain | undefined;
+  portfolioUrl?: string | undefined;
+  githubUrl?: string | undefined;
+  linkedinUrl?: string | undefined;
+  resumeFileUrl?: string | undefined;
+  resumeFileName?: string | undefined;
   whyJoin: string;
   domainAnswers?: Record<string, string>;
 }
@@ -220,6 +221,7 @@ export async function submitCandidateApplication(
     githubUrl: data.githubUrl || "",
     linkedinUrl: data.linkedinUrl || "",
     resumeFileUrl: data.resumeFileUrl || "",
+    resumeFileName: data.resumeFileName || "",
     whyJoin: data.whyJoin || "",
     domainAnswers: data.domainAnswers || {},
     status: "applied", // Strictly enforce initial status
@@ -227,6 +229,10 @@ export async function submitCandidateApplication(
     teams,
   };
 
-  await setDoc(appDocRef, newRecord);
+  // Firestore rejects `undefined` values (e.g. no secondary team selected).
+  const cleanRecord = Object.fromEntries(
+    Object.entries(newRecord).filter(([, v]) => v !== undefined)
+  );
+  await setDoc(appDocRef, cleanRecord);
   return appId;
 }

@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from "react";
+import { getEventsForAdmin } from "@/lib/firebase/events";
+import { getRegistrationsForAdmin } from "@/lib/firebase/registrations";
+import { getRecruitmentApplications } from "@/lib/firebase/recruitment";
+import { getFinanceSheets, getFinanceSummary, getFinanceTransactions } from "@/lib/firebase/finance";
+import { getActivityLogs } from "@/lib/firebase/activity";
+import { getPanelUserRoles } from "@/lib/firebase/roles";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { dataEngine } from "@/lib/data-engine";
 import type {
-  ClubEvent,
+  CentralizedClubEvent,
   RegistrationRecord,
   ApplicationRecord,
   FinanceSheet,
@@ -36,7 +43,7 @@ export const FacultyOversightView: React.FC<FacultyOversightViewProps> = ({
   actorEmail,
   onNavigateTab,
 }) => {
-  const [events, setEvents] = useState<ClubEvent[]>([]);
+  const [events, setEvents] = useState<CentralizedClubEvent[]>([]);
   const [registrations, setRegistrations] = useState<RegistrationRecord[]>([]);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [sheets, setSheets] = useState<FinanceSheet[]>([]);
@@ -58,14 +65,18 @@ export const FacultyOversightView: React.FC<FacultyOversightViewProps> = ({
     const loadAllFacultyData = async () => {
       try {
         setIsLoading(true);
+        // Faculty has read access to every collection below under firestore.rules.
+        const txns = await getFinanceTransactions();
         const [evts, regs, apps, shts, sum, roleList, logList] = await Promise.all([
-          dataEngine.getEvents(),
-          dataEngine.getRegistrations(),
-          dataEngine.getApplications(),
-          dataEngine.getFinanceSheets(),
-          dataEngine.getFinanceSummary(),
-          dataEngine.getUserRoles(),
-          dataEngine.getActivityLogs(),
+          getEventsForAdmin("faculty_coordinator", "None"),
+          getRegistrationsForAdmin(),
+          isFirebaseConfigured()
+            ? getRecruitmentApplications("faculty_coordinator", "None")
+            : dataEngine.getApplications(),
+          getFinanceSheets("faculty_coordinator", txns),
+          getFinanceSummary("faculty_coordinator"),
+          getPanelUserRoles(),
+          getActivityLogs(200),
         ]);
         setEvents(evts);
         setRegistrations(regs);
@@ -74,6 +85,8 @@ export const FacultyOversightView: React.FC<FacultyOversightViewProps> = ({
         setTreasury(sum);
         setRoles(roleList);
         setLogs(logList);
+      } catch (err) {
+        console.error("[DSC FacultyOversight] Failed to load oversight data:", err);
       } finally {
         setIsLoading(false);
       }
@@ -279,7 +292,7 @@ export const FacultyOversightView: React.FC<FacultyOversightViewProps> = ({
                 <div>
                   <span className="font-bold text-white text-xs block">{evt.title}</span>
                   <span className="text-[10px] font-mono text-slate-400">
-                    {new Date(evt.eventDate).toLocaleDateString()} • {evt.venue}
+                    {new Date(evt.startDate).toLocaleDateString()} • {evt.venue}
                   </span>
                 </div>
                 <div className="text-right">
@@ -287,7 +300,7 @@ export const FacultyOversightView: React.FC<FacultyOversightViewProps> = ({
                     {evt.currentRegistrations} / {evt.maxCapacity} enrolled
                   </span>
                   <span className="text-[9px] font-mono text-slate-400">
-                    {evt.isPaidEvent ? `Fee: ₹${evt.registrationFee}` : "Free Attendance"}
+                    {(evt.registrationFee ?? 0) > 0 ? `Fee: ₹${evt.registrationFee}` : "Free Attendance"}
                   </span>
                 </div>
               </div>

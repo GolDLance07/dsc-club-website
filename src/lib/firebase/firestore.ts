@@ -55,6 +55,7 @@ export const FIRESTORE_COLLECTIONS = {
   REGISTRATIONS: "registrations",
   ACTIVITY_LOGS: "activity_logs",
   SYSTEM_SETTINGS: "system_settings",
+  FINANCE_TRANSACTIONS: "finance_transactions",
 } as const;
 
 /**

@@ -9,6 +9,10 @@
  * - POST /api/events/lifecycle : Super Admin event lifecycle mutations (publish, unpublish, archive)
  * - DELETE /api/events/:eventId : Super Admin event deletion
  * - POST /api/admin/assign-role : Super Admin Firebase Auth custom-claims role assignment
+ * - POST /api/registrations : Public event registration (creates Razorpay order for paid events)
+ * - GET  /api/registrations/:id : Public registration status lookup (unguessable id)
+ * - POST /api/payments/verify : Razorpay Checkout signature verification + confirmation
+ * - POST /api/payments/webhook : Razorpay webhook (X-Razorpay-Signature verified)
  */
 
 import { verifyFirebaseIdToken, type VerifiedUser, AuthError } from "./auth.ts";
@@ -20,12 +24,24 @@ import {
   LifecycleError,
 } from "./lifecycle.ts";
 import { executeWorkerRoleAssignment, RbacError } from "./rbac.ts";
+import {
+  executeRegistrationIntake,
+  executePaymentVerification,
+  executeRazorpayWebhook,
+  getRegistrationStatus,
+  PaymentError,
+  type RazorpayConfig,
+} from "./payments.ts";
 
 export interface Env {
   FIREBASE_PROJECT_ID: string;
   FIREBASE_CLIENT_EMAIL: string;
   FIREBASE_PRIVATE_KEY: string;
   ALLOWED_ORIGIN?: string;
+  // Razorpay (set via `npx wrangler secret put <NAME>`; never committed)
+  RAZORPAY_KEY_ID?: string;
+  RAZORPAY_KEY_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
 }
 
 const DEFAULT_ALLOWED_ORIGIN = "https://dscvitb.vercel.app";
@@ -89,6 +105,9 @@ function errorResponse(err: unknown, headers: HeadersInit = {}): Response {
     message = err.message;
     details = err.details;
   } else if (err instanceof RbacError) {
+    status = err.statusCode;
+    message = err.message;
+  } else if (err instanceof PaymentError) {
     status = err.statusCode;
     message = err.message;
   } else if (err instanceof Error) {
@@ -228,6 +247,72 @@ export default {
           title: body.title,
         });
 
+        return jsonResponse(result, 200, cors);
+      }
+
+      const razorpay: RazorpayConfig = {
+        keyId: env.RAZORPAY_KEY_ID?.trim(),
+        keySecret: env.RAZORPAY_KEY_SECRET?.trim(),
+        webhookSecret: env.RAZORPAY_WEBHOOK_SECRET?.trim(),
+      };
+
+      // 6. Route: POST /api/payments/webhook (Razorpay server-to-server; signature-verified, no CORS)
+      if (pathname === "/api/payments/webhook" && request.method === "POST") {
+        const rawBody = await request.text();
+        try {
+          const result = await executeRazorpayWebhook({
+            projectId,
+            firestoreAccessToken: getAccessToken,
+            razorpay,
+            rawBody,
+            signature: request.headers.get("X-Razorpay-Signature") || "",
+          });
+          return jsonResponse(result, 200);
+        } catch (err) {
+          // Non-2xx makes Razorpay retry; only do that for transient failures, not bad signatures.
+          if (err instanceof PaymentError && err.statusCode < 500) {
+            return jsonResponse({ error: err.message }, err.statusCode);
+          }
+          console.error("[Webhook] Processing failed:", err);
+          return jsonResponse({ error: "Webhook processing failed; will be retried." }, 500);
+        }
+      }
+
+      // 7. Route: POST /api/registrations (Public)
+      if (pathname === "/api/registrations" && request.method === "POST") {
+        const accessToken = await getAccessToken();
+        const body = await request.json().catch(() => null);
+        const result = await executeRegistrationIntake({
+          projectId,
+          firestoreAccessToken: accessToken,
+          razorpay,
+          body,
+        });
+        return jsonResponse(result, 201, cors);
+      }
+
+      // 8. Route: GET /api/registrations/:id (Public, unguessable id)
+      const registrationMatch = pathname.match(/^\/api\/registrations\/([^/]+)$/);
+      if (registrationMatch && request.method === "GET") {
+        const accessToken = await getAccessToken();
+        const result = await getRegistrationStatus({
+          projectId,
+          firestoreAccessToken: accessToken,
+          registrationDocId: decodeURIComponent(registrationMatch[1]!),
+        });
+        return jsonResponse(result, 200, cors);
+      }
+
+      // 9. Route: POST /api/payments/verify (Public; Razorpay signature-verified)
+      if (pathname === "/api/payments/verify" && request.method === "POST") {
+        const accessToken = await getAccessToken();
+        const body = await request.json().catch(() => null);
+        const result = await executePaymentVerification({
+          projectId,
+          firestoreAccessToken: accessToken,
+          razorpay,
+          body,
+        });
         return jsonResponse(result, 200, cors);
       }
 

@@ -31,6 +31,9 @@ serviceAccountKey.json
 .wrangler/
 .dev.vars
 
+# Local Razorpay key notes (store keys as Worker secrets instead)
+razorpay_keys.txt
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

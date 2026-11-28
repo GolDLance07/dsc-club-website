@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { dataEngine } from "@/lib/data-engine";
-import type { RegistrationRecord, ClubEvent } from "@/types/models";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
+import { getRegistrationsForAdmin, updateRegistrationStatusAdmin } from "@/lib/firebase/registrations";
+import { logActivity } from "@/lib/firebase/activity";
+import type { RegistrationRecord } from "@/types/models";
 import * as XLSX from "xlsx";
 import {
   Search,
@@ -18,6 +21,7 @@ import {
   Building,
 } from "lucide-react";
 import { generateRegistrationPdf } from "@/components/registration/RegistrationReceiptPdf";
+import { ModalPortal } from "@/components/ui/modal-portal";
 
 interface RegistrationsAdminViewProps {
   userRole?: string;
@@ -29,8 +33,9 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
   actorEmail = "admin@dsc.vitbhopal.ac.in",
 }) => {
   const [registrations, setRegistrations] = useState<RegistrationRecord[]>([]);
-  const [events, setEvents] = useState<ClubEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const useFirestore = isFirebaseConfigured();
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -43,14 +48,44 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
 
   const fetchData = async () => {
     try {
-      const [regs, evts] = await Promise.all([
-        dataEngine.getRegistrations(),
-        dataEngine.getEvents(),
-      ]);
+      // Registrations are written by the Cloudflare Worker into Firestore; dataEngine is the offline dev fallback.
+      const regs = useFirestore ? await getRegistrationsForAdmin() : await dataEngine.getRegistrations();
       setRegistrations(regs);
-      setEvents(evts);
+      setLoadError("");
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Failed to load registrations.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Event filter options derived from the registrations themselves.
+  const events = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const r of registrations) {
+      if (!seen.has(r.eventId)) seen.set(r.eventId, r.eventTitle);
+    }
+    return Array.from(seen, ([id, title]) => ({ id, title }));
+  }, [registrations]);
+
+  const applyStatusUpdate = async (
+    id: string,
+    updates: Partial<Pick<RegistrationRecord, "registrationStatus" | "paymentStatus">>,
+  ) => {
+    if (useFirestore) {
+      await updateRegistrationStatusAdmin(id, updates);
+      const target = registrations.find((r) => r.id === id);
+      await logActivity(
+        { email: actorEmail, role: "super_admin" },
+        "UPDATE_REGISTRATION_STATUS",
+        "Registration",
+        `Manually updated registration ${target?.registrationId || id} (${target?.fullName || "unknown"}): ${Object.entries(updates)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(", ")}`,
+        id,
+      );
+    } else {
+      await dataEngine.updateRegistrationStatus(id, updates, actorEmail);
     }
   };
 
@@ -84,7 +119,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
   // Status updates
   const handleVerifyPayment = async (id: string) => {
     if (isReadOnly) return;
-    await dataEngine.updateRegistrationStatus(id, { paymentStatus: "paid" }, actorEmail);
+    await applyStatusUpdate(id, { paymentStatus: "paid" });
     if (inspectingReg && inspectingReg.id === id) {
       setInspectingReg((prev) => (prev ? { ...prev, paymentStatus: "paid" } : null));
     }
@@ -96,7 +131,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
     newStatus: RegistrationRecord["registrationStatus"],
   ) => {
     if (isReadOnly) return;
-    await dataEngine.updateRegistrationStatus(id, { registrationStatus: newStatus }, actorEmail);
+    await applyStatusUpdate(id, { registrationStatus: newStatus });
     if (inspectingReg && inspectingReg.id === id) {
       setInspectingReg((prev) => (prev ? { ...prev, registrationStatus: newStatus } : null));
     }
@@ -122,6 +157,9 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
       "Payment Amount": r.paymentAmount,
       "Payment Status": r.paymentStatus.toUpperCase(),
       "Payment UTR": r.paymentUtr || "N/A",
+      "Razorpay Order ID": r.razorpayOrderId || "N/A",
+      "Razorpay Payment ID": r.razorpayPaymentId || "N/A",
+      "Payment Method": r.paymentMethod || "N/A",
       "Registration Status": r.registrationStatus.toUpperCase(),
       "Registered At": new Date(r.registeredAt).toLocaleString(),
     }));
@@ -150,6 +188,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
       "Team Name",
       "Pay Status",
       "UTR",
+      "Razorpay Payment ID",
       "Status",
       "Date",
     ];
@@ -167,6 +206,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
       `"${r.teamName || ""}"`,
       r.paymentStatus,
       r.paymentUtr || "",
+      r.razorpayPaymentId || "",
       r.registrationStatus,
       `"${new Date(r.registeredAt).toLocaleDateString()}"`,
     ]);
@@ -192,6 +232,12 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+          {loadError}
+        </div>
+      )}
+
       {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
@@ -221,10 +267,10 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
 
         <div className="p-4 rounded-2xl bg-white/5 border border-white/10">
           <span className="text-[10px] font-mono uppercase text-slate-400 block mb-1">
-            Pending UTR Verification
+            Awaiting Payment
           </span>
           <span className="text-2xl font-bold font-mono text-purple-400">
-            {registrations.filter((r) => r.paymentStatus === "pending_verification").length}
+            {registrations.filter((r) => r.registrationStatus === "pending_payment").length}
           </span>
         </div>
       </div>
@@ -266,6 +312,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
             className="bg-slate-900 border border-white/15 text-white px-3 py-2 rounded-xl text-xs focus:border-cyan-400 focus:outline-none"
           >
             <option value="All">All Statuses</option>
+            <option value="pending_payment">Awaiting Payment</option>
             <option value="confirmed">Confirmed</option>
             <option value="waitlisted">Waitlisted</option>
             <option value="cancelled">Cancelled</option>
@@ -279,7 +326,9 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
           >
             <option value="All">All Payments</option>
             <option value="paid">Paid</option>
-            <option value="pending_verification">Pending UTR</option>
+            <option value="pending">Pending (Razorpay)</option>
+            <option value="failed">Failed</option>
+            <option value="pending_verification">Pending UTR (legacy)</option>
             <option value="free">Free</option>
           </select>
 
@@ -379,6 +428,12 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
                     >
                       {reg.paymentStatus === "free" ? "Free" : `₹${reg.paymentAmount} (${reg.paymentStatus})`}
                     </span>
+                    {reg.razorpayPaymentId && (
+                      <span className="font-mono text-[9px] text-slate-400 block mt-0.5">
+                        {reg.razorpayPaymentId}
+                        {reg.paymentMethod ? ` • ${reg.paymentMethod}` : ""}
+                      </span>
+                    )}
                     {reg.paymentUtr && (
                       <span className="font-mono text-[9px] text-slate-400 block mt-0.5">
                         UTR: {reg.paymentUtr}
@@ -419,7 +474,8 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
 
       {/* Inspect Modal */}
       {inspectingReg && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
+        <ModalPortal>
+        <div data-lenis-prevent className="fixed inset-0 z-[60] text-slate-100 font-sans flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
           <div className="glass-card rounded-3xl p-6 md:p-8 border border-white/20 w-full max-w-2xl max-h-[90vh] overflow-y-auto text-left relative">
             <div className="flex items-start justify-between border-b border-white/10 pb-4 mb-4">
               <div>
@@ -469,7 +525,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
                   </button>
                 </div>
 
-                {inspectingReg.paymentAmount > 0 && inspectingReg.paymentStatus !== "paid" && (
+                {inspectingReg.paymentStatus === "pending_verification" && (
                   <button
                     type="button"
                     onClick={() => handleVerifyPayment(inspectingReg.id)}
@@ -537,6 +593,7 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

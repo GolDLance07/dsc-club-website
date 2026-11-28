@@ -12,7 +12,20 @@ import { FooterSection } from "@/components/sections/FooterSection";
 import { SiloEventModal } from "@/components/silo/SiloEventModal";
 import { usePublicEvents } from "@/hooks/usePublicEvents";
 import type { CentralizedClubEvent } from "@/types/models";
-import { ArrowRight, Users, UserPlus } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { Reveal, RevealItem, SectionLabel, Ticker } from "@/components/site/Editorial";
+
+const TICKER_ITEMS = [
+  "Machine Learning",
+  "Data Engineering",
+  "Interactive Dev",
+  "Analytics Depth",
+  "Hackathons",
+  "Bootcamps",
+  "Workshops",
+  "Tech Talks",
+  "Est. 2019",
+];
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -46,6 +59,9 @@ function Index() {
         {/* 00 // Hero Section with Dynamic Scroll Scaling */}
         <SiloHero />
 
+        {/* Restrained text strip (pausable; static under reduced motion) */}
+        <Ticker items={TICKER_ITEMS} label="Club focus areas" />
+
         {/* 01 // About & Philosophy (Manifesto with intelligence & engineering pills) */}
         <SiloOurStory />
 
@@ -72,63 +88,65 @@ function Index() {
         {/* 05 // Plan Your Visit / Campus Logistics & Guidelines */}
         <SiloPlanYourVisit />
 
-        {/* Multi-Page Navigation Teaser (Members Dossier & Join Core Team) */}
-        <section className="w-full py-16 sm:py-20 px-4 sm:px-8 max-w-7xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Members Dossier Card */}
-            <div className="rounded-3xl border-2 border-slate-200 bg-white p-8 sm:p-12 flex flex-col justify-between hover:border-blue-600 hover:shadow-xl hover:shadow-blue-600/10 transition-all group">
+        {/* 06 // Community: Members dossier & Core team recruitment */}
+        <section aria-labelledby="community-title" className="w-full py-20 sm:py-28 px-4 sm:px-8 max-w-7xl mx-auto">
+          <Reveal className="pb-8 border-b-2 border-slate-900">
+            <SectionLabel num="06">COMMUNITY</SectionLabel>
+            <h2
+              id="community-title"
+              className="mt-4 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tighter text-slate-900 leading-[0.95]"
+            >
+              Build with us
+            </h2>
+          </Reveal>
+
+          <Reveal stagger className="grid grid-cols-1 md:grid-cols-2">
+            {/* Members Dossier */}
+            <RevealItem className="group py-10 md:pr-10 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col justify-between gap-10">
               <div>
-                <div className="flex items-center gap-2 text-[#0052cc] font-mono text-[11px] uppercase tracking-widest font-semibold">
-                  <Users className="size-4" />
-                  <span>CORE DOSSIER</span>
-                </div>
-                <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-3 font-sans">
+                <span className="font-mono text-[11px] uppercase tracking-[0.2em] font-semibold text-wb-blue">
+                  CORE DOSSIER
+                </span>
+                <h3 className="mt-3 font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900">
                   Meet the Team
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-3 font-sans">
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed mt-4 max-w-md">
                   Discover the faculty mentors, presidents, domain leads, and machine learning
                   engineers orchestrating our campus hackathons and technical sprints.
                 </p>
               </div>
+              <Link
+                to="/members"
+                className="self-start inline-flex items-center gap-2 min-h-12 rounded-full border-2 border-slate-900 px-7 text-xs font-mono font-bold uppercase tracking-wider text-slate-900 hover:bg-slate-900 hover:text-white transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-wb-blue focus-visible:ring-offset-2"
+              >
+                <span>Explore Members</span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </RevealItem>
 
-              <div className="pt-8">
-                <Link
-                  to="/members"
-                  className="inline-flex items-center gap-2 rounded-full border border-blue-600 bg-blue-50 px-7 py-3 text-xs font-mono font-bold uppercase tracking-wider text-blue-700 hover:bg-blue-600 hover:text-white transition-all cursor-pointer shadow-xs"
-                >
-                  <span>Explore Members</span>
-                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
-                </Link>
-              </div>
-            </div>
-
-            {/* Core Team Recruitment Card */}
-            <div className="rounded-3xl border-2 border-slate-200 bg-white p-8 sm:p-12 flex flex-col justify-between hover:border-blue-600 hover:shadow-xl hover:shadow-blue-600/10 transition-all group">
+            {/* Core Team Recruitment */}
+            <RevealItem className="group py-10 md:pl-10 flex flex-col justify-between gap-10">
               <div>
-                <div className="flex items-center gap-2 text-[#0052cc] font-mono text-[11px] uppercase tracking-widest font-semibold">
-                  <UserPlus className="size-4" />
-                  <span>APPLICATIONS ACTIVE</span>
-                </div>
-                <h3 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 mt-3 font-sans">
+                <span className="font-mono text-[11px] uppercase tracking-[0.2em] font-semibold text-wb-blue">
+                  APPLICATIONS ACTIVE
+                </span>
+                <h3 className="mt-3 font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900">
                   Join Core Team
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mt-3 font-sans">
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed mt-4 max-w-md">
                   Ready to shape AI/ML culture at VIT Bhopal? Submit your application for interview
                   rounds across technical development, research, design, and operations.
                 </p>
               </div>
-
-              <div className="pt-8">
-                <Link
-                  to="/join"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#0052cc] px-8 py-3 text-xs font-mono font-bold uppercase tracking-wider text-white hover:bg-blue-700 hover:scale-[1.02] transition-all cursor-pointer shadow-md"
-                >
-                  <span>Apply Now</span>
-                  <ArrowRight className="size-3.5 group-hover:translate-x-1 transition-transform" />
-                </Link>
-              </div>
-            </div>
-          </div>
+              <Link
+                to="/join"
+                className="self-start inline-flex items-center gap-2 min-h-12 rounded-full bg-wb-blue px-8 text-xs font-mono font-bold uppercase tracking-wider text-white hover:bg-slate-900 transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-wb-blue focus-visible:ring-offset-2"
+              >
+                <span>Apply Now</span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </RevealItem>
+          </Reveal>
         </section>
 
         {/* Contact Us Inquiry Section */}

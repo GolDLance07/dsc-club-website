@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import { Navbar } from "@/components/sections/Navbar";
 import { FooterSection } from "@/components/sections/FooterSection";
 import { X, ZoomIn, Camera } from "lucide-react";
@@ -7,6 +8,11 @@ import hackathonImg from "@/assets/event-hackathon.jpg";
 import workshopImg from "@/assets/event-workshop.jpg";
 import talkImg from "@/assets/event-talk.jpg";
 import teamImg from "@/assets/event-team.jpg";
+import { SpinGallery } from "@/components/gallery/SpinGallery";
+import { SectionLabel } from "@/components/site/Editorial";
+import { ScrollAway } from "@/components/site/scroll";
+import { ModalPortal } from "@/components/ui/modal-portal";
+import { useDialogBehavior } from "@/hooks/useDialogBehavior";
 
 export const Route = createFileRoute("/gallery")({
   head: () => ({
@@ -78,51 +84,54 @@ const photos = [
 function Gallery() {
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
   const lightboxPhoto = activePhoto !== null ? photos[activePhoto] : undefined;
+  const reduce = useReducedMotion();
+  const lightboxRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(Boolean(lightboxPhoto), lightboxRef, { onClose: () => setActivePhoto(null) });
 
   return (
     <div className="min-h-screen bg-transparent text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900">
       <Navbar />
 
-      <main className="relative pt-32 sm:pt-40 pb-20 px-4 sm:px-8 max-w-7xl mx-auto">
+      <main className="relative">
         {/* Header Section */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-12">
-          <div>
-            <div className="flex items-center gap-3">
-              <span className="size-8 rounded-xl border border-blue-200 bg-blue-50 flex items-center justify-center font-mono text-xs font-bold text-[#0052cc] shadow-sm">
-                05
-              </span>
-              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.2em] text-[#0052cc]">
-                <span className="size-1.5 rounded-full bg-[#0052cc]" />
-                <span>MEDIA ARCHIVE & TELEMETRY</span>
-              </div>
+        <header className="pt-16 sm:pt-24 pb-8 sm:pb-10 px-4 sm:px-8 max-w-7xl mx-auto">
+          <div className="pb-8 border-b-2 border-slate-900 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <ScrollAway>
+              <SectionLabel num="05">MEDIA ARCHIVE &amp; TELEMETRY</SectionLabel>
+              <h1 className="mt-4 font-display text-[2.75rem] leading-[0.95] sm:text-7xl lg:text-8xl font-bold uppercase tracking-tighter text-slate-900">
+                VISUAL DOSSIER
+              </h1>
+              <p className="text-sm sm:text-base text-slate-600 mt-4 max-w-xl leading-relaxed">
+                Photographic archives from 36-hour hackathons, hardware bootcamps, and technical
+                keynotes across campus.
+              </p>
+            </ScrollAway>
+
+            <div className="self-start lg:self-auto flex items-center gap-2 text-xs font-mono text-slate-600 border border-slate-300 px-4 py-2 rounded-full">
+              <Camera className="size-3.5 text-wb-blue" aria-hidden="true" />
+              <span>{photos.length} ARCHIVED RECORDS</span>
             </div>
-
-            <h1 className="text-4xl sm:text-6xl font-black uppercase tracking-tight text-slate-900 mt-3 leading-none">
-              VISUAL DOSSIER
-            </h1>
-            <p className="text-xs sm:text-sm font-mono text-slate-600 mt-2 max-w-xl">
-              Photographic archives from 36-hour hackathons, hardware bootcamps, and technical
-              keynotes across campus.
-            </p>
           </div>
+        </header>
 
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-600 bg-white/90 backdrop-blur-sm border border-slate-200 px-4 py-2 rounded-full shadow-sm">
-            <Camera className="size-3.5 text-[#0052cc]" />
-            <span>{photos.length} ARCHIVED RECORDS</span>
-          </div>
-        </div>
-
+        {/* Spinning 3D gallery (scroll / drag); grid fallback under reduced motion */}
+        {!reduce ? (
+          <SpinGallery photos={photos} onOpen={(i) => setActivePhoto(i)} />
+        ) : (
+        <div className="px-4 sm:px-8 pb-20 max-w-7xl mx-auto">
         {/* Gallery Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[240px]">
+        <ul className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[240px]">
           {photos.map((item, idx) => (
-            <div
-              key={idx}
+            <li key={idx} className={item.span}>
+            <button
+              type="button"
               onClick={() => setActivePhoto(idx)}
-              className={`group relative rounded-3xl overflow-hidden border border-slate-200/90 bg-slate-100 cursor-pointer hover:border-blue-500 hover:shadow-[0_12px_35px_rgba(0,82,204,0.12)] hover:-translate-y-1 transition-all duration-300 ease-out ${item.span}`}
+              aria-label={`Open photo: ${item.tag}`}
+              className={`group relative block w-full h-full text-left rounded-3xl overflow-hidden border border-slate-200/90 bg-slate-100 cursor-pointer hover:border-blue-500 hover:shadow-[0_12px_35px_rgba(0,82,204,0.12)] hover:-translate-y-1 transition-all duration-300 ease-out focus:outline-none focus-visible:ring-4 focus-visible:ring-wb-blue`}
             >
               <img
                 src={item.img}
-                alt={item.tag}
+                alt=""
                 className="w-full h-full object-cover filter brightness-95 group-hover:scale-105 transition-transform duration-700 ease-out"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/20 to-transparent opacity-75 group-hover:opacity-90 transition-opacity" />
@@ -138,28 +147,38 @@ function Gallery() {
                   </p>
                 </div>
 
-                <div className="size-8 rounded-full border border-white/30 bg-slate-900/60 flex items-center justify-center text-white group-hover:bg-[#0052cc] group-hover:border-[#0052cc] transition-all shrink-0 shadow-sm">
+                <div className="size-8 rounded-full border border-white/30 bg-slate-900/60 flex items-center justify-center text-white group-hover:bg-wb-blue group-hover:border-wb-blue transition-all shrink-0 shadow-sm">
                   <ZoomIn className="size-3.5" />
                 </div>
               </div>
-            </div>
+            </button>
+            </li>
           ))}
+        </ul>
         </div>
+        )}
       </main>
 
       <FooterSection />
 
       {/* Lightbox Modal */}
       {lightboxPhoto && (
+        <ModalPortal>
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
+          data-lenis-prevent
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
           onClick={() => setActivePhoto(null)}
         >
           <div
+            ref={lightboxRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={lightboxPhoto.tag}
             className="relative max-w-4xl w-full max-h-[85vh] overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl p-2"
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              type="button"
               onClick={() => setActivePhoto(null)}
               aria-label="Close lightbox"
               className="absolute top-4 right-4 z-10 size-10 rounded-full border border-slate-200 bg-white/90 text-slate-700 hover:text-slate-950 hover:bg-white transition-colors cursor-pointer shadow-sm flex items-center justify-center"
@@ -175,10 +194,11 @@ function Gallery() {
 
             <div className="p-4 flex items-center justify-between font-mono text-xs text-slate-600">
               <span className="text-slate-900 font-bold">{lightboxPhoto.tag}</span>
-              <span className="text-[#0052cc] font-semibold">{lightboxPhoto.category}</span>
+              <span className="text-wb-blue font-semibold">{lightboxPhoto.category}</span>
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

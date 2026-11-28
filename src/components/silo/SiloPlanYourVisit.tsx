@@ -1,13 +1,13 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Reveal, SectionLabel } from "@/components/site/Editorial";
 import {
   Car,
   Building2,
   Briefcase,
   Ticket,
   HelpCircle,
-  UserCheck,
   ShieldCheck,
-  MapPin,
   ArrowRight,
 } from "lucide-react";
 
@@ -95,105 +95,129 @@ const visitTabs: VisitTab[] = [
 
 export const SiloPlanYourVisit: React.FC = () => {
   const [activeTab, setActiveTab] = useState<number>(1);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const selectedTab = visitTabs.find((t) => t.id === activeTab) ?? visitTabs[0]!;
 
-  return (
-    <section id="visit" className="w-full py-8 sm:py-12 px-4 sm:px-8 max-w-7xl mx-auto">
-      {/* Section Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
-        <div>
-          <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-blue-600 block mb-2 font-bold">
-            LOGISTICS & PROTOCOLS
-          </span>
-          <h2 className="text-3xl sm:text-5xl font-black uppercase tracking-tight text-slate-900 font-sans">
-            PLAN YOUR VISIT
-          </h2>
-          <p className="text-xs sm:text-sm font-mono text-slate-600 mt-2 max-w-xl">
-            Everything you need to know about joining hackathons, attending hardware labs, transit,
-            and campus guidelines.
-          </p>
-        </div>
-      </div>
+  // WAI-ARIA tabs pattern: arrow keys / Home / End move between tabs (automatic activation).
+  const onTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = visitTabs.length - 1;
+    const next =
+      e.key === "ArrowDown" || e.key === "ArrowRight"
+        ? index === last ? 0 : index + 1
+        : e.key === "ArrowUp" || e.key === "ArrowLeft"
+        ? index === 0 ? last : index - 1
+        : e.key === "Home"
+        ? 0
+        : e.key === "End"
+        ? last
+        : null;
+    if (next === null) return;
+    e.preventDefault();
+    setActiveTab(visitTabs[next]!.id);
+    tabRefs.current[next]?.focus();
+  };
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Navigation Tabs */}
-        <div className="lg:col-span-5 space-y-3">
-          {visitTabs.map((tab) => {
+  return (
+    <section id="visit" aria-labelledby="visit-title" className="w-full py-20 sm:py-28 px-4 sm:px-8 max-w-7xl mx-auto scroll-mt-24">
+      <Reveal className="pb-8 border-b-2 border-slate-900">
+        <SectionLabel num="05">LOGISTICS &amp; PROTOCOLS</SectionLabel>
+        <h2
+          id="visit-title"
+          className="mt-4 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tighter text-slate-900 leading-[0.95]"
+        >
+          PLAN YOUR VISIT
+        </h2>
+        <p className="text-sm sm:text-base text-slate-600 mt-4 max-w-xl leading-relaxed">
+          Everything you need to know about joining hackathons, attending hardware labs, transit,
+          and campus guidelines.
+        </p>
+      </Reveal>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+        {/* Tab list */}
+        <div role="tablist" aria-orientation="vertical" aria-label="Visit information" className="lg:col-span-5 divide-y divide-slate-200 border-b border-slate-200">
+          {visitTabs.map((tab, index) => {
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[index] = el;
+                }}
+                id={`visit-tab-${tab.id}`}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls="visit-panel"
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
-                className={`w-full text-left p-5 rounded-2xl border-2 transition-all duration-200 cursor-pointer flex items-center justify-between ${
-                  isActive
-                    ? "border-blue-600 bg-blue-50/70 shadow-sm"
-                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                onKeyDown={(e) => onTabKeyDown(e, index)}
+                className={`group relative w-full min-h-16 text-left py-4 pl-5 pr-3 flex items-center justify-between gap-4 cursor-pointer transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-wb-blue ${
+                  isActive ? "bg-blue-50/60" : "hover:bg-slate-50"
                 }`}
               >
-                <div className="flex items-center gap-4">
-                  <div
-                    className={`size-10 rounded-xl flex items-center justify-center transition-colors ${
-                      isActive ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
+                {/* Active indicator bar slides between tabs */}
+                {isActive && (
+                  <motion.span
+                    layoutId="visit-tab-indicator"
+                    aria-hidden="true"
+                    className="absolute left-0 inset-y-0 w-1 bg-wb-blue"
+                    transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                  />
+                )}
+                <span className="flex items-center gap-4 min-w-0">
+                  <span className="font-mono text-xs font-bold text-slate-400 w-6 shrink-0">0{tab.id}</span>
+                  <span className={`shrink-0 ${isActive ? "text-wb-blue" : "text-slate-500"}`} aria-hidden="true">
                     {tab.icon}
-                  </div>
-                  <div>
-                    <span className="font-mono text-xs font-bold text-slate-400 block mb-0.5">
-                      0{tab.id} // PROTOCOL
-                    </span>
-                    <span
-                      className={`text-base font-bold font-sans ${
-                        isActive ? "text-blue-700" : "text-slate-900"
-                      }`}
-                    >
-                      {tab.label}
-                    </span>
-                  </div>
-                </div>
-
+                  </span>
+                  <span className={`text-base font-semibold ${isActive ? "text-wb-blue" : "text-slate-900"}`}>{tab.label}</span>
+                </span>
                 <ArrowRight
-                  className={`size-4 transition-transform ${
-                    isActive ? "text-blue-600 translate-x-1" : "text-slate-300"
-                  }`}
+                  aria-hidden="true"
+                  className={`size-4 shrink-0 transition-transform duration-200 ${isActive ? "text-wb-blue translate-x-0.5" : "text-slate-300 group-hover:text-slate-500"}`}
                 />
               </button>
             );
           })}
         </div>
 
-        {/* Right Column: Active Tab Details Card */}
-        <div className="lg:col-span-7 rounded-3xl border-2 border-slate-200 bg-white p-8 sm:p-12 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-6 border-b border-slate-200">
-            <div>
-              <span className="font-mono text-xs font-bold text-blue-700 uppercase tracking-wider bg-blue-50 px-3 py-1 rounded-full border border-blue-200">
+        {/* Tab panel */}
+        <div
+          id="visit-panel"
+          role="tabpanel"
+          aria-labelledby={`visit-tab-${selectedTab.id}`}
+          tabIndex={0}
+          className="lg:col-span-7 lg:pt-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-wb-blue focus-visible:ring-offset-4 rounded-sm"
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={selectedTab.id}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.25, ease: [0.22, 1, 0.36, 1] } }}
+              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              className="space-y-6"
+            >
+              <span className="block font-mono text-xs font-bold text-wb-blue uppercase tracking-wider">
                 PROTOCOL 0{selectedTab.id}
               </span>
-              <h3 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-3 font-sans">
+              <h3 className="font-display text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight leading-tight">
                 {selectedTab.title}
               </h3>
-            </div>
-          </div>
 
-          <div className="space-y-4">
-            <div className="p-4 rounded-xl border border-blue-100 bg-blue-50/50 font-mono text-xs text-blue-900 font-semibold">
-              {selectedTab.badgeRight}
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="text-base font-bold text-slate-900 font-sans">
-                {selectedTab.mainLocation}
-              </h4>
-              <p className="text-xs sm:text-sm text-slate-600 font-mono leading-relaxed">
-                {selectedTab.subLocation}
+              <p className="pl-4 border-l-2 border-wb-blue text-sm sm:text-base text-slate-900 font-medium">
+                {selectedTab.badgeRight}
               </p>
-            </div>
 
-            <p className="text-xs sm:text-sm text-slate-700 font-sans leading-relaxed pt-2">
-              {selectedTab.additionalInfo}
-            </p>
-          </div>
+              <div className="space-y-2">
+                <h4 className="text-base sm:text-lg font-semibold text-slate-900">{selectedTab.mainLocation}</h4>
+                <p className="text-sm text-slate-600 font-mono leading-relaxed">{selectedTab.subLocation}</p>
+              </div>
+
+              <p className="text-sm sm:text-base text-slate-700 leading-relaxed pt-4 border-t border-slate-200">
+                {selectedTab.additionalInfo}
+              </p>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </section>

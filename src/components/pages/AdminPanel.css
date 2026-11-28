@@ -3,7 +3,14 @@
   background: #080c14;
   color: #f8fafc;
   font-family: var(--font-sans, system-ui, sans-serif);
-  padding: 100px 24px 60px 24px;
+  /* The site navbar is sticky (in flow), so no extra offset is needed for it here. */
+  padding: 32px 24px 60px 24px;
+}
+
+@media (max-width: 640px) {
+  .admin-page-container {
+    padding: 24px 16px 48px 16px;
+  }
 }
 
 .admin-header {

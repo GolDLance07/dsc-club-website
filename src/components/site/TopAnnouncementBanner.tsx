@@ -35,11 +35,13 @@ export const TopAnnouncementBanner: React.FC = () => {
   return (
     <div
       style={{
-        position: "sticky",
-        top: 0,
+        // Scrolls away with the page; the sticky navbar (also top: 0) stays visible instead of
+        // being covered by a second sticky bar.
+        position: "relative",
         left: 0,
         width: "100%",
-        zIndex: 9999,
+        // Above the sticky navbar (z-50) but below modal overlays (z-[60]); 9999 covered modal headers.
+        zIndex: 55,
         background: "#0052cc",
         borderBottom: "1px solid #004099",
         boxShadow: "0 2px 10px rgba(0, 82, 204, 0.15)",

@@ -1,76 +1,84 @@
 import React from "react";
-import { Terminal, Cpu } from "lucide-react";
+import { motion } from "motion/react";
+import { Reveal, RevealItem, SectionLabel } from "@/components/site/Editorial";
+import { useParallax } from "@/hooks/useParallax";
+
+const stats = [
+  { value: "1,500+", label: "Community Builders" },
+  { value: "45+", label: "Labs & Sprints Hosted" },
+  { value: "₹2.5L+", label: "Bounties & Hackathon Prizes" },
+];
 
 export const SiloOurStory: React.FC = () => {
+  const year = useParallax<HTMLSpanElement>(60);
   return (
     <section
       id="about"
-      className="w-full py-8 sm:py-14 px-4 sm:px-8 max-w-5xl mx-auto text-center"
+      aria-labelledby="story-title"
+      className="w-full py-20 sm:py-28 px-4 sm:px-8 max-w-7xl mx-auto scroll-mt-24"
     >
-      {/* Eyebrow & Number */}
-      <div className="flex items-center justify-center gap-3 mb-6">
-        <span className="size-8 rounded-xl border-2 border-blue-600 bg-blue-50 flex items-center justify-center font-mono text-xs font-bold text-blue-700 shadow-xs">
-          01
-        </span>
-        <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50/80 px-4 py-1 text-[11px] font-mono uppercase tracking-[0.2em] text-blue-700 font-bold">
-          <span className="size-1.5 rounded-full bg-blue-600 animate-pulse" />
-          <span>PHILOSOPHY & HERITAGE</span>
-        </div>
-      </div>
+      <Reveal>
+        <SectionLabel num="01">PHILOSOPHY &amp; HERITAGE</SectionLabel>
+        <p className="mt-3 text-xs sm:text-sm font-mono text-slate-500 uppercase tracking-wider max-w-xl">
+          The student engineering collective transforming central India&apos;s AI landscape.
+        </p>
+      </Reveal>
 
-      <h2 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-slate-900 leading-none font-sans">
-        DSC VIT BHOPAL
-      </h2>
-
-      <p className="text-xs sm:text-sm font-mono text-slate-600 mt-4 tracking-wider uppercase max-w-xl mx-auto">
-        The student engineering collective transforming central India&apos;s AI landscape.
-      </p>
-
-      {/* Signature Pill Manifesto Line */}
-      <div className="mt-10 sm:mt-14 text-xl sm:text-3xl lg:text-4xl font-semibold text-slate-800 flex flex-wrap items-center justify-center gap-3">
-        <span>DSC VIT Bhopal combines</span>
-        <span className="inline-flex items-center gap-2 rounded-full border-2 border-blue-600 bg-blue-50 px-5 sm:px-6 py-1.5 text-blue-700 font-mono text-base sm:text-2xl font-bold shadow-xs">
-          <Cpu className="size-4 sm:size-5 text-blue-600" />
-          <span>intelligence</span>
-        </span>
-        <span>and</span>
-        <span className="inline-flex items-center gap-2 rounded-full border-2 border-blue-600 bg-blue-50 px-5 sm:px-6 py-1.5 text-blue-700 font-mono text-base sm:text-2xl font-bold shadow-xs">
-          <Terminal className="size-4 sm:size-5 text-blue-600" />
-          <span>engineering</span>
-        </span>
-        <span>in a true technological experiment.</span>
-      </div>
-
-      {/* Historical Milestones */}
-      <div className="mt-16 sm:mt-24 pt-12 border-t-2 border-slate-200 max-w-4xl mx-auto flex flex-col sm:flex-row items-center sm:items-start gap-8 sm:gap-14 text-left">
-        <div className="shrink-0 text-center sm:text-left">
-          <span className="text-6xl sm:text-7xl lg:text-8xl font-black font-mono tracking-tighter text-blue-600">
+      <div className="mt-10 sm:mt-14 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16">
+        {/* Year column */}
+        <Reveal className="lg:col-span-4 lg:border-r lg:border-slate-200 lg:pr-10">
+          <motion.span
+            ref={year.ref}
+            style={{ y: year.y }}
+            className="block font-display font-bold tracking-tighter text-wb-blue leading-none text-[28vw] sm:text-[11rem] lg:text-[9rem] xl:text-[11rem]"
+          >
             2019
-          </span>
-          <span className="block text-[11px] font-mono uppercase tracking-widest text-slate-500 mt-1 font-bold">
+          </motion.span>
+          <span className="block mt-3 text-[11px] font-mono uppercase tracking-widest text-slate-500 font-bold">
             ESTABLISHED AT VIT BHOPAL
           </span>
-        </div>
+        </Reveal>
 
-        <div className="space-y-4">
-          <p className="text-sm sm:text-base text-slate-700 leading-relaxed font-sans">
-            Established in 2019 at VIT Bhopal University, the Data Science Club began with a bold
-            mission: to bridge the divide between theoretical textbook algorithms and real-world,
-            production-grade computational software. Today, we stand as a 1,500+ student ecosystem
-            pushing the frontiers of neural networks, high-throughput distributed systems, and
-            open-source technology.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-2">
-            <div className="px-4 py-2.5 rounded-xl border border-blue-200 bg-blue-50/60 text-xs font-mono text-slate-800 shadow-xs">
-              <span className="text-blue-700 font-bold">1,500+</span> Community Builders
-            </div>
-            <div className="px-4 py-2.5 rounded-xl border border-blue-200 bg-blue-50/60 text-xs font-mono text-slate-800 shadow-xs">
-              <span className="text-blue-700 font-bold">45+</span> Labs & Sprints Hosted
-            </div>
-            <div className="px-4 py-2.5 rounded-xl border border-blue-200 bg-blue-50/60 text-xs font-mono text-slate-800 shadow-xs">
-              <span className="text-blue-700 font-bold">₹2.5L+</span> Bounties & Hackathon Prizes
-            </div>
-          </div>
+        {/* Manifesto + narrative */}
+        <div className="lg:col-span-8">
+          <Reveal>
+            <h2
+              id="story-title"
+              className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.08]"
+            >
+              DSC VIT Bhopal combines{" "}
+              <span className="text-wb-blue underline decoration-2 underline-offset-[0.18em]">intelligence</span> and{" "}
+              <span className="text-wb-blue underline decoration-2 underline-offset-[0.18em]">engineering</span> in a true
+              technological experiment.
+            </h2>
+            <p className="mt-8 text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
+              Established in 2019 at VIT Bhopal University, the Data Science Club began with a bold
+              mission: to bridge the divide between theoretical textbook algorithms and real-world,
+              production-grade computational software. Today, we stand as a 1,500+ student ecosystem
+              pushing the frontiers of neural networks, high-throughput distributed systems, and
+              open-source technology.
+            </p>
+          </Reveal>
+
+          <Reveal as="ul" stagger className="mt-12 grid grid-cols-1 sm:grid-cols-3 border-t-2 border-slate-900">
+            {stats.map((s, i) => (
+              <RevealItem
+                as="li"
+                key={s.label}
+                className={`pt-5 pb-2 sm:pr-6 ${i > 0 ? "border-t sm:border-t-0 sm:border-l border-slate-200 sm:pl-6" : ""}`}
+              >
+                <span className="block font-mono text-[10px] text-slate-400 tracking-widest">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <span className="block mt-1 font-display text-4xl sm:text-5xl font-bold tracking-tight text-slate-900">
+                  {s.value}
+                </span>
+                <span className="block mt-1 text-xs font-mono uppercase tracking-wider text-slate-600">
+                  {s.label}
+                </span>
+              </RevealItem>
+            ))}
+          </Reveal>
         </div>
       </div>
     </section>

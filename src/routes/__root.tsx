@@ -2,6 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import Lenis from "lenis";
+import { MotionConfig } from "motion/react";
+import { IntroLoader } from "@/components/site/IntroLoader";
+import { ScrollProgress } from "@/components/site/scroll";
+import { isIntroDone } from "@/hooks/useIntro";
 
 import { NotFoundPage } from "@/components/pages/NotFoundPage";
 import TopAnnouncementBanner from "@/components/site/TopAnnouncementBanner";
@@ -63,6 +67,9 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   useEffect(() => {
+    // Respect reduced-motion: keep native scrolling (and native anchor jumps) instead of Lenis.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
     const lenis = new Lenis({
       duration: 1.2,
       easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
@@ -70,6 +77,8 @@ function RootComponent() {
     });
 
     (window as unknown as { __lenis?: Lenis }).__lenis = lenis;
+    // The intro loader mounts before this effect runs; keep the page still until it lifts.
+    if (!isIntroDone()) lenis.stop();
 
     let animationFrameId: number;
     const raf = (time: number) => {
@@ -108,9 +117,15 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <TopAnnouncementBanner />
-      <main className="relative min-h-screen bg-white">
-        <Outlet />
-      </main>
+      {/* Each route renders its own <main>; a wrapper <main> here would nest landmarks. */}
+      <div className="relative min-h-screen bg-white">
+        {/* Motion respects the OS reduced-motion setting: transforms are skipped, fades remain. */}
+        <MotionConfig reducedMotion="user">
+          <IntroLoader />
+          <ScrollProgress />
+          <Outlet />
+        </MotionConfig>
+      </div>
     </QueryClientProvider>
   );
 }

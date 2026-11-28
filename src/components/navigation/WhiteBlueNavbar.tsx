@@ -23,21 +23,21 @@ export const WhiteBlueNavbar: React.FC = () => {
         <div className="flex items-center gap-4">
           <Link
             to="/"
-            className="flex items-center gap-3 text-left focus:outline-none group cursor-pointer"
+            className="flex items-center gap-3 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 group cursor-pointer"
           >
             <img
               src="/DSClogo.png"
-              alt="Data Science Club VIT Bhopal"
+              alt=""
               className="h-10 w-auto object-contain transition-transform group-hover:scale-105"
             />
-            <span className="font-mono text-base font-black tracking-tight text-slate-900 group-hover:text-blue-600 transition-colors">
+            <span className="font-mono text-sm sm:text-base font-black tracking-tight text-slate-900 group-hover:text-blue-600 transition-colors whitespace-nowrap">
               DSC VIT BHOPAL
             </span>
           </Link>
         </div>
 
         {/* Desktop Navigation Links */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive =
               item.path === "/"
@@ -48,6 +48,7 @@ export const WhiteBlueNavbar: React.FC = () => {
               <Link
                 key={item.path}
                 to={item.path}
+                aria-current={isActive ? "page" : undefined}
                 className={`px-4 py-2 text-xs font-mono font-bold uppercase tracking-wider rounded-full transition-all cursor-pointer ${
                   isActive
                     ? "text-[#0052cc] bg-blue-50/80 shadow-xs"
@@ -72,11 +73,14 @@ export const WhiteBlueNavbar: React.FC = () => {
         </div>
 
         {/* Mobile Hamburger Button */}
-        <div className="flex md:hidden">
+        <div className="flex lg:hidden">
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 text-slate-700 hover:text-[#0052cc] focus:outline-none cursor-pointer"
-            aria-label="Toggle menu"
+            className="p-2 rounded-lg text-slate-700 hover:text-[#0052cc] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 cursor-pointer"
+            aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-nav"
           >
             {mobileMenuOpen ? <X className="size-6" /> : <Menu className="size-6" />}
           </button>
@@ -85,7 +89,7 @@ export const WhiteBlueNavbar: React.FC = () => {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-t border-slate-200 bg-white/98 backdrop-blur-xl px-4 py-6 space-y-3">
+        <nav id="mobile-nav" aria-label="Primary mobile" className="lg:hidden border-t border-slate-200 bg-white/98 backdrop-blur-xl px-4 py-6 space-y-3 max-h-[calc(100dvh-4.5rem)] overflow-y-auto" data-lenis-prevent>
           {NAV_ITEMS.map((item) => (
             <Link
               key={item.path}
@@ -106,7 +110,7 @@ export const WhiteBlueNavbar: React.FC = () => {
               <ArrowUpRight className="size-3.5" />
             </Link>
           </div>
-        </div>
+        </nav>
       )}
     </header>
   );

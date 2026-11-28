@@ -20,7 +20,7 @@ function AdminRoute() {
   return (
     <div className="min-h-screen bg-[#0a192f] text-slate-100 font-sans selection:bg-blue-600 selection:text-white">
       <Navbar />
-      <main className="relative pt-24 pb-20 px-4 sm:px-8 max-w-7xl mx-auto">
+      <main className="relative pt-6 pb-20 px-0 sm:px-8 max-w-7xl mx-auto">
         <AdminPanel />
       </main>
       <FooterSection />

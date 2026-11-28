@@ -1,18 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navbar } from "@/components/sections/Navbar";
 import { FooterSection } from "@/components/sections/FooterSection";
-import {
-  Cpu,
-  Terminal,
-  Database,
-  Code2,
-  Trophy,
-  Mic,
-  BookOpen,
-  ArrowRight,
-  ShieldCheck,
-  Layers,
-} from "lucide-react";
+import { Code2, Trophy, Mic, BookOpen, ArrowRight, ShieldCheck, Layers } from "lucide-react";
+import { Reveal, RevealItem, SectionLabel } from "@/components/site/Editorial";
+import { ScrollAway } from "@/components/site/scroll";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -64,6 +55,25 @@ const activities = [
   },
 ];
 
+const purpose = [
+  {
+    num: "01",
+    label: "OUR MISSION",
+    title: "Cultivating ML Competency",
+    icon: ShieldCheck,
+    body: "Make computational engineering accessible to every developer at VIT Bhopal. We pair structured algorithmic fundamentals with project-driven telemetry, creating a platform where builders gather to design the future of technology.",
+    foot: "Production-grade telemetry & code reviews",
+  },
+  {
+    num: "02",
+    label: "OUR VISION",
+    title: "Central India Technology Hub",
+    icon: Layers,
+    body: "To serve as central India's premier student hub for ML research, software architecture, and distributed data pipelines. We aim to establish a self-sustaining system of developer contributions that scale far beyond campus boundaries.",
+    foot: "1,500+ builders shaping campus tech culture",
+  },
+];
+
 const technologies = [
   "Python",
   "PyTorch",
@@ -81,192 +91,156 @@ const technologies = [
   "Scikit-Learn",
 ];
 
+const sectionHeading =
+  "mt-4 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tighter text-slate-900 leading-[0.95]";
+
 function About() {
   return (
-    <div className="min-h-screen bg-transparent text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900">
+    <div className="min-h-screen bg-white text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900">
       <Navbar />
 
-      <main className="relative pt-32 sm:pt-40 pb-20 px-4 sm:px-8 max-w-7xl mx-auto">
-        {/* Header Section */}
-        <div className="flex flex-col items-start gap-4 mb-16 max-w-4xl">
-          <div className="flex items-center gap-3">
-            <span className="size-8 rounded-xl border border-blue-200 bg-blue-50 flex items-center justify-center font-mono text-xs font-bold text-[#0052cc] shadow-sm">
-              01
-            </span>
-            <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3.5 py-1 text-[11px] font-mono uppercase tracking-[0.2em] text-[#0052cc]">
-              <span className="size-1.5 rounded-full bg-[#0052cc]" />
-              <span>PHILOSOPHY & CAPABILITY</span>
-            </div>
-          </div>
-
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black uppercase tracking-tight text-slate-900 leading-none">
-            ABOUT DSC VIT BHOPAL
+      <main className="relative pt-16 sm:pt-24 pb-20 px-4 sm:px-8 max-w-7xl mx-auto">
+        {/* Opening statement */}
+        <Reveal as="header" className="pb-10 sm:pb-14 border-b-2 border-slate-900">
+          <SectionLabel num="01">PHILOSOPHY &amp; CAPABILITY</SectionLabel>
+          <ScrollAway>
+          <h1 className="mt-4 font-display font-bold uppercase tracking-tighter text-slate-900 leading-[0.9] text-[13vw] sm:text-8xl lg:text-[9rem]">
+            ABOUT DSC <span className="text-wb-blue">VIT BHOPAL</span>
           </h1>
-
-          <p className="text-xs sm:text-base font-mono text-slate-600 leading-relaxed max-w-2xl mt-2">
+          </ScrollAway>
+          <p className="mt-6 text-lg sm:text-2xl text-slate-700 leading-snug max-w-3xl">
             The student engineering collective bridging textbook mathematics and production-grade
             computational software at VIT Bhopal University.
           </p>
-        </div>
+        </Reveal>
 
-        {/* Signature Manifesto Box */}
-        <div className="rounded-3xl border border-slate-200/90 bg-white/90 backdrop-blur-sm p-8 sm:p-14 text-center mb-16 relative overflow-hidden shadow-sm">
-          <div className="text-2xl sm:text-4xl lg:text-5xl font-medium text-slate-800 flex flex-wrap items-center justify-center gap-3 max-w-4xl mx-auto leading-tight">
-            <span>DSC VIT Bhopal combines</span>
-            <span className="inline-flex items-center gap-2 rounded-full border border-blue-300 bg-white px-5 py-1.5 text-[#0052cc] font-mono text-lg sm:text-2xl font-bold shadow-sm">
-              <Cpu className="size-5 text-[#0052cc]" />
-              <span>intelligence</span>
-            </span>
-            <span>and</span>
-            <span className="inline-flex items-center gap-2 rounded-full border border-blue-300 bg-white px-5 py-1.5 text-[#0052cc] font-mono text-lg sm:text-2xl font-bold shadow-sm">
-              <Terminal className="size-5 text-[#0052cc]" />
-              <span>engineering</span>
-            </span>
-            <span>in a true technological experiment.</span>
-          </div>
-
-          <p className="text-xs sm:text-sm font-mono text-slate-600 max-w-2xl mx-auto mt-6">
+        {/* Manifesto */}
+        <Reveal as="section" aria-label="Manifesto" className="py-16 sm:py-24 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <p className="lg:col-span-9 font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.1]">
+            DSC VIT Bhopal combines{" "}
+            <span className="text-wb-blue underline decoration-2 underline-offset-[0.18em]">intelligence</span> and{" "}
+            <span className="text-wb-blue underline decoration-2 underline-offset-[0.18em]">engineering</span> in a true
+            technological experiment.
+          </p>
+          <p className="lg:col-span-3 lg:pt-3 text-sm text-slate-600 leading-relaxed lg:border-l lg:border-slate-200 lg:pl-6">
             We operate like a modern technology startup — pairing algorithmic research with
             low-latency infrastructure and high-throughput deployment.
           </p>
-        </div>
+        </Reveal>
 
-        {/* Mission & Vision Dual Technical Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-20">
-          {/* Mission Card */}
-          <div className="group rounded-3xl border border-slate-200/90 bg-white/95 backdrop-blur-sm p-8 sm:p-10 flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_10px_30px_rgba(0,82,204,0.1)] hover:-translate-y-1 transition-all duration-300 ease-out">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="font-mono text-xs font-bold text-[#0052cc] uppercase tracking-widest bg-blue-50 border border-blue-200 px-3 py-1 rounded-full">
-                  01 // OUR MISSION
-                </span>
-                <span className="font-mono text-2xl font-black text-slate-300 group-hover:text-blue-600 transition-colors">
-                  01
-                </span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight uppercase group-hover:text-[#0052cc] transition-colors mt-2">
-                Cultivating ML Competency
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-4 leading-relaxed font-sans">
-                Make computational engineering accessible to every developer at VIT Bhopal. We pair
-                structured algorithmic fundamentals with project-driven telemetry, creating a
-                platform where builders gather to design the future of technology.
-              </p>
-            </div>
-            <div className="mt-8 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs font-mono text-slate-500">
-              <ShieldCheck className="size-4 text-[#0052cc]" />
-              <span>Production-grade telemetry & code reviews</span>
-            </div>
-          </div>
+        {/* 02 Purpose: mission & vision */}
+        <section aria-labelledby="purpose-title" className="pb-20 sm:pb-28">
+          <Reveal className="pb-8 border-b-2 border-slate-900">
+            <SectionLabel num="02">PURPOSE</SectionLabel>
+            <h2 id="purpose-title" className={sectionHeading}>
+              Mission &amp; Vision
+            </h2>
+          </Reveal>
+          <Reveal stagger className="grid grid-cols-1 md:grid-cols-2">
+            {purpose.map((p, i) => {
+              const Icon = p.icon;
+              return (
+                <RevealItem
+                  as="article"
+                  key={p.label}
+                  className={`py-10 flex flex-col justify-between gap-8 ${
+                    i === 0 ? "md:pr-10 border-b md:border-b-0 md:border-r border-slate-200" : "md:pl-10"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-baseline justify-between gap-4">
+                      <span className="font-mono text-xs font-bold text-wb-blue uppercase tracking-widest">{p.label}</span>
+                      <span className="font-mono text-4xl font-bold text-slate-200" aria-hidden="true">
+                        {p.num}
+                      </span>
+                    </div>
+                    <h3 className="mt-4 font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 leading-tight">
+                      {p.title}
+                    </h3>
+                    <p className="mt-4 text-base text-slate-600 leading-relaxed">{p.body}</p>
+                  </div>
+                  <p className="pt-4 border-t border-slate-200 flex items-center gap-2 text-xs font-mono text-slate-600">
+                    <Icon className="size-4 text-wb-blue" aria-hidden="true" />
+                    {p.foot}
+                  </p>
+                </RevealItem>
+              );
+            })}
+          </Reveal>
+        </section>
 
-          {/* Vision Card */}
-          <div className="group rounded-3xl border border-slate-200/90 bg-white/95 backdrop-blur-sm p-8 sm:p-10 flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_10px_30px_rgba(0,82,204,0.1)] hover:-translate-y-1 transition-all duration-300 ease-out">
+        {/* 03 Activities */}
+        <section aria-labelledby="craft-title" className="pb-20 sm:pb-28">
+          <Reveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b-2 border-slate-900">
             <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="font-mono text-xs font-bold text-[#0052cc] uppercase tracking-widest bg-blue-50 border border-blue-200 px-3 py-1 rounded-full">
-                  02 // OUR VISION
-                </span>
-                <span className="font-mono text-2xl font-black text-slate-300 group-hover:text-blue-600 transition-colors">
-                  02
-                </span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight uppercase group-hover:text-[#0052cc] transition-colors mt-2">
-                Central India Technology Hub
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-4 leading-relaxed font-sans">
-                To serve as central India's premier student hub for ML research, software
-                architecture, and distributed data pipelines. We aim to establish a self-sustaining
-                system of developer contributions that scale far beyond campus boundaries.
-              </p>
-            </div>
-            <div className="mt-8 pt-4 border-t border-slate-100 flex items-center gap-2 text-xs font-mono text-slate-500">
-              <Layers className="size-4 text-[#0052cc]" />
-              <span>1,500+ builders shaping campus tech culture</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Core Activities Grid */}
-        <div className="mb-20">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-[#0052cc] block mb-2 font-semibold">
-                CURRICULAR TRACKS
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-tight text-slate-900">
+              <SectionLabel num="03">CURRICULAR TRACKS</SectionLabel>
+              <h2 id="craft-title" className={sectionHeading}>
                 WHAT WE CRAFT
               </h2>
             </div>
-            <p className="text-xs sm:text-sm font-mono text-slate-600 max-w-sm">
+            <p className="text-sm sm:text-base text-slate-600 max-w-sm leading-relaxed">
               We structure our initiatives across 4 active operational tracks to match individual
               engineering goals.
             </p>
-          </div>
+          </Reveal>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <Reveal as="ol" stagger className="divide-y divide-slate-200 border-b border-slate-200">
             {activities.map((act) => {
               const Icon = act.icon;
               return (
-                <div
+                <RevealItem
+                  as="li"
                   key={act.title}
-                  className="group rounded-3xl border border-slate-200/90 bg-white/95 backdrop-blur-sm p-6 flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_10px_25px_rgba(0,82,204,0.1)] hover:-translate-y-1 transition-all duration-300 ease-out"
+                  className="py-8 sm:py-10 grid grid-cols-[3rem_1fr] md:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1.2fr)] gap-x-4 sm:gap-x-8 gap-y-3"
                 >
+                  <span className="font-mono text-2xl sm:text-4xl font-bold text-slate-300 leading-none">{act.num}</span>
                   <div>
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="size-11 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-[#0052cc] group-hover:bg-[#0052cc] group-hover:text-white group-hover:border-[#0052cc] transition-all shadow-sm">
-                        <Icon className="size-5" />
-                      </div>
-                      <span className="font-mono text-xs font-bold text-[#0052cc] uppercase">
-                        {act.tag}
-                      </span>
-                    </div>
-
-                    <h3 className="text-xl font-bold text-slate-900 uppercase group-hover:text-[#0052cc] transition-colors mt-2">
+                    <span className="inline-flex items-center gap-2 font-mono text-[11px] font-bold text-wb-blue tracking-wider">
+                      <Icon className="size-3.5" aria-hidden="true" />
+                      {act.tag}
+                    </span>
+                    <h3 className="mt-2 font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 leading-tight">
                       {act.title}
                     </h3>
-                    <p className="text-xs text-slate-600 mt-3 leading-relaxed">{act.desc}</p>
                   </div>
-
-                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono text-slate-400">
-                    <span>TRACK [{act.num}]</span>
-                    <span className="text-[#0052cc] group-hover:translate-x-1 transition-transform">
-                      →
-                    </span>
-                  </div>
-                </div>
+                  <p className="col-start-2 md:col-start-3 text-sm sm:text-base text-slate-600 leading-relaxed">
+                    {act.desc}
+                  </p>
+                </RevealItem>
               );
             })}
+          </Reveal>
+        </section>
+
+        {/* 04 Stack */}
+        <Reveal as="section" aria-labelledby="stack-title" className="pb-20 sm:pb-28 grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-4">
+            <SectionLabel num="04">DEVELOPMENT ENVIRONMENT</SectionLabel>
+            <h2 id="stack-title" className="mt-4 font-display text-3xl sm:text-4xl font-bold uppercase tracking-tight text-slate-900 leading-tight">
+              TOOLS &amp; COMPUTATIONAL STACK
+            </h2>
           </div>
-        </div>
-
-        {/* Tech Stack Matrix */}
-        <div className="rounded-3xl border border-slate-200/90 bg-white/80 backdrop-blur-sm p-8 sm:p-12 mb-20 text-center">
-          <span className="text-[10px] font-mono uppercase tracking-[0.25em] text-[#0052cc] block mb-2 font-semibold">
-            DEVELOPMENT ENVIRONMENT
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-black uppercase text-slate-900 tracking-tight mb-8">
-            TOOLS & COMPUTATIONAL STACK
-          </h2>
-
-          <div className="flex flex-wrap justify-center gap-3 max-w-4xl mx-auto">
-            {technologies.map((tech) => (
-              <span
-                key={tech}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-mono text-slate-700 uppercase tracking-wider hover:border-blue-400 hover:text-[#0052cc] hover:shadow-sm transition-all duration-200 cursor-default"
-              >
+          <ul className="lg:col-span-8 flex flex-wrap gap-x-2 gap-y-3 lg:pt-8 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            {technologies.map((tech, i) => (
+              <li key={tech} className="flex items-center">
                 {tech}
-              </span>
+                {i < technologies.length - 1 && (
+                  <span aria-hidden="true" className="ml-2 text-wb-blue">
+                    /
+                  </span>
+                )}
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </Reveal>
 
-        {/* Join CTA Card */}
-        <div className="rounded-3xl border border-blue-200 bg-gradient-to-r from-blue-50/90 via-white/95 to-blue-50/70 backdrop-blur-sm p-8 sm:p-12 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
-          <div className="space-y-2 text-center md:text-left">
-            <h3 className="text-2xl sm:text-3xl font-black text-slate-900 uppercase tracking-tight">
+        {/* Join CTA */}
+        <Reveal className="rounded-3xl bg-slate-900 text-white p-8 sm:p-14 flex flex-col md:flex-row items-start md:items-end justify-between gap-8">
+          <div className="space-y-3">
+            <h2 className="font-display text-3xl sm:text-5xl font-bold uppercase tracking-tight leading-none">
               READY TO BUILD WITH US?
-            </h3>
-            <p className="text-xs sm:text-sm font-mono text-slate-600 max-w-xl">
+            </h2>
+            <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
               Apply to join the DSC VIT Bhopal Core Team for our upcoming project sprint and
               hackathon execution rounds.
             </p>
@@ -274,12 +248,12 @@ function About() {
 
           <Link
             to="/join"
-            className="inline-flex items-center gap-2 rounded-full bg-[#0052cc] px-8 py-3.5 text-xs font-mono font-bold tracking-wider text-white uppercase hover:bg-blue-700 hover:scale-[1.03] transition-all duration-300 shadow-md cursor-pointer shrink-0"
+            className="group inline-flex items-center gap-2 min-h-12 rounded-full bg-wb-blue px-8 text-xs font-mono font-bold tracking-wider text-white uppercase hover:bg-white hover:text-slate-900 transition-colors duration-200 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
           >
             <span>JOIN CORE TEAM</span>
-            <ArrowRight className="size-3.5" />
+            <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
           </Link>
-        </div>
+        </Reveal>
       </main>
 
       <FooterSection />

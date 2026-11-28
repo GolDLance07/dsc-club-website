@@ -211,11 +211,28 @@ export const AdminPanel: React.FC = () => {
   const isTeamLead = role === "team_lead";
   const currentUserEmail = user.email || "";
 
+  const tabClass = (id: string, variant: "default" | "faculty" = "default") => {
+    const base =
+      "shrink-0 whitespace-nowrap px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a192f]";
+    if (variant === "faculty") {
+      return `${base} focus-visible:ring-purple-400 ${
+        activeTab === id
+          ? "bg-purple-500 text-slate-950 shadow-lg shadow-purple-500/20"
+          : "bg-purple-500/10 text-purple-300 border border-purple-500/30 hover:bg-purple-500/20"
+      }`;
+    }
+    return `${base} focus-visible:ring-cyan-400 ${
+      activeTab === id
+        ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
+        : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+    }`;
+  };
+
   return (
     <div className="admin-page-container max-w-6xl mx-auto px-4 py-8">
       {/* Top Header Bar */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6 mb-8">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span
               className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
@@ -242,7 +259,7 @@ export const AdminPanel: React.FC = () => {
           <h1 className="text-2xl md:text-3xl font-display font-bold text-white">
             DSC Club Management Panel
           </h1>
-          <span className="text-xs text-slate-400 font-mono">
+          <span className="text-xs text-slate-400 font-mono break-all">
             Signed in as: <strong className="text-slate-200">{currentUserEmail}</strong>
           </span>
         </div>
@@ -261,16 +278,16 @@ export const AdminPanel: React.FC = () => {
       </div>
 
       {/* Role-Aware Tab Navigation */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3 mb-8">
+      <nav
+        aria-label="Management panel sections"
+        className="-mx-4 px-4 md:mx-0 md:px-0 flex flex-nowrap md:flex-wrap gap-2 overflow-x-auto overscroll-x-contain border-b border-white/10 pb-3 mb-8 [scrollbar-width:thin]"
+      >
         {/* Dashboard */}
         <button
           type="button"
           onClick={() => setActiveTab("dashboard")}
-          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-            activeTab === "dashboard"
-              ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-              : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-          }`}
+          aria-current={activeTab === "dashboard" ? "page" : undefined}
+          className={tabClass("dashboard")}
         >
           <LayoutDashboard className="size-3.5" />
           <span>Dashboard</span>
@@ -280,11 +297,8 @@ export const AdminPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab("events")}
-          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-            activeTab === "events"
-              ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-              : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-          }`}
+          aria-current={activeTab === "events" ? "page" : undefined}
+          className={tabClass("events")}
         >
           <Calendar className="size-3.5" />
           <span>Event Management</span>
@@ -295,11 +309,8 @@ export const AdminPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab("faculty_oversight")}
-            className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "faculty_oversight"
-                ? "bg-purple-500 text-slate-950 shadow-lg shadow-purple-500/20"
-                : "bg-purple-500/10 text-purple-300 border border-purple-500/30 hover:bg-purple-500/20"
-            }`}
+            aria-current={activeTab === "faculty_oversight" ? "page" : undefined}
+            className={tabClass("faculty_oversight", "faculty")}
           >
             <GraduationCap className="size-3.5" />
             <span>Faculty Oversight</span>
@@ -311,11 +322,8 @@ export const AdminPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab("registrations")}
-            className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "registrations"
-                ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-                : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-            }`}
+            aria-current={activeTab === "registrations" ? "page" : undefined}
+          className={tabClass("registrations")}
           >
             <Ticket className="size-3.5" />
             <span>Registrations</span>
@@ -326,11 +334,8 @@ export const AdminPanel: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab("recruitment")}
-          className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-            activeTab === "recruitment"
-              ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-              : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-          }`}
+          aria-current={activeTab === "recruitment" ? "page" : undefined}
+          className={tabClass("recruitment")}
         >
           <Briefcase className="size-3.5" />
           <span>Recruitment {isTeamLead ? `(${leadDomain})` : "Candidates"}</span>
@@ -341,11 +346,8 @@ export const AdminPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab("finance")}
-            className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "finance"
-                ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-                : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-            }`}
+            aria-current={activeTab === "finance" ? "page" : undefined}
+          className={tabClass("finance")}
           >
             <Wallet className="size-3.5" />
             <span>Finance & Accounts</span>
@@ -357,11 +359,8 @@ export const AdminPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab("team_leads")}
-            className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "team_leads"
-                ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-                : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-            }`}
+            aria-current={activeTab === "team_leads" ? "page" : undefined}
+          className={tabClass("team_leads")}
           >
             <Users className="size-3.5" />
             <span>Team Leads (RBAC)</span>
@@ -373,11 +372,8 @@ export const AdminPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab("logs")}
-            className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "logs"
-                ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-                : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-            }`}
+            aria-current={activeTab === "logs" ? "page" : undefined}
+          className={tabClass("logs")}
           >
             <History className="size-3.5" />
             <span>Audit Trail</span>
@@ -389,17 +385,14 @@ export const AdminPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab("settings")}
-            className={`px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === "settings"
-                ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-                : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-            }`}
+            aria-current={activeTab === "settings" ? "page" : undefined}
+          className={tabClass("settings")}
           >
             <Settings className="size-3.5" />
             <span>Settings & Backup</span>
           </button>
         )}
-      </div>
+      </nav>
 
       {/* Tab Content Display */}
       <div className="animate-fadeIn">

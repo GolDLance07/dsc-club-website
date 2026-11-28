@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import {
   X,
   Calendar,
@@ -19,6 +19,8 @@ import {
   formatEventDateTime,
   getEventBadgeLabel,
 } from "@/lib/shared/event-format";
+import { ModalPortal } from "@/components/ui/modal-portal";
+import { useDialogBehavior } from "@/hooks/useDialogBehavior";
 
 interface SiloEventModalProps {
   event: CentralizedClubEvent | null;
@@ -26,6 +28,9 @@ interface SiloEventModalProps {
 }
 
 export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(Boolean(event), panelRef, { onClose });
+
   if (!event) return null;
 
   const badgeLabel = getEventBadgeLabel(event);
@@ -40,15 +45,19 @@ export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }
   const remainingSeats = Math.max(0, (event.maxCapacity || 0) - (event.currentRegistrations || 0));
 
   return (
+    <ModalPortal>
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn"
+      data-lenis-prevent
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/60 backdrop-blur-sm overscroll-contain"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl border-2 border-slate-200 bg-white p-6 sm:p-10 shadow-2xl space-y-6 text-slate-900"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        tabIndex={-1}
+        className="relative w-full max-w-3xl max-h-[92dvh] sm:max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl border-2 border-slate-200 bg-white p-6 sm:p-10 shadow-2xl space-y-6 text-slate-900 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Action Bar */}
@@ -87,7 +96,7 @@ export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }
         <div className="space-y-2">
           <h2
             id="modal-title"
-            className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900 font-sans"
+            className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900 font-sans wrap-break-word"
           >
             {event.title}
           </h2>
@@ -240,5 +249,6 @@ export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import type { CentralizedClubEvent, EventStatus, EventTag, LeadDomain, RoleType } from "@/types/models";
 import {
   getEventsForAdmin,
@@ -32,6 +32,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { ModalPortal } from "@/components/ui/modal-portal";
+import { useDialogBehavior } from "@/hooks/useDialogBehavior";
+import { formatEventDate } from "@/lib/shared/event-format";
 
 interface EventsAdminViewProps {
   userRole: RoleType;
@@ -56,6 +58,29 @@ const DOMAINS: LeadDomain[] = [
   "Content & Editorial",
   "Management & PR",
 ];
+
+/**
+ * Converts a stored ISO timestamp to a `datetime-local` value in the browser's local time.
+ * (`iso.slice(0, 16)` yields UTC wall-clock time, which `new Date(value)` then re-reads as
+ * local time — shifting the event by the UTC offset, e.g. -5:30 in IST, on every save.)
+ */
+function toLocalInputValue(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+/** Parses a `datetime-local` value (local time) to ISO, or "" when empty/invalid. */
+function localInputToIso(value: string): string {
+  if (!value) return "";
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? "" : d.toISOString();
+}
+
+const INPUT_CLS =
+  "w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-base sm:text-xs placeholder:text-slate-500 [color-scheme:dark] focus:border-cyan-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/40 disabled:opacity-60 disabled:cursor-not-allowed";
+const LABEL_CLS = "text-[11px] font-mono text-slate-300 block mb-1";
 
 export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
   userRole,
@@ -104,11 +129,68 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
   const isFaculty = userRole === "faculty_coordinator";
   const isTeamLead = userRole === "team_lead";
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  // Pending auto-close after a successful save; cleared so it can't close a re-opened modal.
+  const closeTimerRef = useRef<number | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const closeModal = () => {
+    clearCloseTimer();
+    setIsModalOpen(false);
+  };
+
+  useEffect(() => clearCloseTimer, []);
+
+  useDialogBehavior(isModalOpen, dialogRef, {
+    onClose: closeModal,
+    initialFocusRef: isFaculty ? undefined : titleInputRef,
+    closeDisabled: saving,
+  });
+
+  // Live publish-readiness check of the form values (informational; saving a draft is not blocked).
+  const formReadiness = useMemo(() => {
+    if (!isModalOpen) return null;
+    return validatePublishEvent({
+      title: formTitle,
+      description: formDescription,
+      longBio: formLongBio,
+      venue: formVenue,
+      timeDisplay: formTimeDisplay,
+      domainScope: isTeamLead ? leadDomain : formDomain,
+      startDate: localInputToIso(formStartDate),
+      endDate: localInputToIso(formEndDate),
+      registrationDeadline: localInputToIso(formDeadline),
+      registrationFee: formRegistrationFee.trim() === "" ? 0 : Number(formRegistrationFee),
+    });
+  }, [
+    isModalOpen,
+    formTitle,
+    formDescription,
+    formLongBio,
+    formVenue,
+    formTimeDisplay,
+    isTeamLead,
+    leadDomain,
+    formDomain,
+    formStartDate,
+    formEndDate,
+    formDeadline,
+    formRegistrationFee,
+  ]);
+
   // Load events
   const fetchEvents = useCallback(async () => {
     try {
       const data = await getEventsForAdmin(userRole, leadDomain);
-      setEvents(data);
+      // Copy: the offline fallback returns the same (mutated) array, which React would skip re-rendering.
+      setEvents([...data]);
     } catch (err: unknown) {
       console.error("[DSC EventsAdminView] Error loading events:", err);
       const msg = err instanceof Error ? err.message : "Failed to load events.";
@@ -124,6 +206,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
 
   // Open Create Modal
   const handleOpenCreateModal = () => {
+    clearCloseTimer();
     setActionError("");
     setActionSuccess("");
     setEditingEvent(null);
@@ -140,9 +223,9 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     const future = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const deadline = new Date(future.getTime() - 24 * 60 * 60 * 1000);
 
-    setFormStartDate(future.toISOString().slice(0, 16));
-    setFormEndDate(new Date(future.getTime() + 4 * 60 * 60 * 1000).toISOString().slice(0, 16));
-    setFormDeadline(deadline.toISOString().slice(0, 16));
+    setFormStartDate(toLocalInputValue(future.toISOString()));
+    setFormEndDate(toLocalInputValue(new Date(future.getTime() + 4 * 60 * 60 * 1000).toISOString()));
+    setFormDeadline(toLocalInputValue(deadline.toISOString()));
     setFormMaxCapacity("150");
     setFormRegistrationFee("0");
     setFormDescription("");
@@ -152,6 +235,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
 
   // Open Edit Modal
   const handleOpenEditModal = (event: CentralizedClubEvent) => {
+    clearCloseTimer();
     setActionError("");
     setActionSuccess("");
     setEditingEvent(event);
@@ -163,9 +247,9 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setFormMode(event.mode || "In-Person");
     setFormSpeaker(event.speaker || "");
     setFormTimeDisplay(event.timeDisplay);
-    setFormStartDate(event.startDate ? event.startDate.slice(0, 16) : "");
-    setFormEndDate(event.endDate ? event.endDate.slice(0, 16) : "");
-    setFormDeadline(event.registrationDeadline ? event.registrationDeadline.slice(0, 16) : "");
+    setFormStartDate(toLocalInputValue(event.startDate));
+    setFormEndDate(toLocalInputValue(event.endDate));
+    setFormDeadline(toLocalInputValue(event.registrationDeadline));
     setFormMaxCapacity(String(event.maxCapacity || 100));
     setFormRegistrationFee(String(event.registrationFee ?? 0));
     setFormDescription(event.description || "");
@@ -201,6 +285,16 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       return;
     }
 
+    const startIso = localInputToIso(formStartDate);
+    const endIso = localInputToIso(formEndDate);
+    const deadlineIso = localInputToIso(formDeadline);
+    if (!startIso || !endIso || !deadlineIso) {
+      // new Date("").toISOString() throws a RangeError, which previously escaped and left "saving" stuck.
+      setActionError("Start, end, and registration deadline must all be complete dates and times.");
+      setSaving(false);
+      return;
+    }
+
     const payload = {
       title: formTitle.trim(),
       slug: formSlug.trim() || formTitle.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-"),
@@ -210,9 +304,9 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       mode: formMode,
       speaker: formSpeaker.trim(),
       timeDisplay: formTimeDisplay.trim(),
-      startDate: new Date(formStartDate).toISOString(),
-      endDate: new Date(formEndDate).toISOString(),
-      registrationDeadline: new Date(formDeadline).toISOString(),
+      startDate: startIso,
+      endDate: endIso,
+      registrationDeadline: deadlineIso,
       maxCapacity: Number(formMaxCapacity) || 100,
       registrationFee,
       description: formDescription.trim(),
@@ -235,7 +329,9 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       }
 
       await fetchEvents();
-      setTimeout(() => {
+      clearCloseTimer();
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
         setIsModalOpen(false);
       }, 1000);
     } catch (err: unknown) {
@@ -328,6 +424,10 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       return;
     }
 
+    setOperatingEventId(eventId);
+    setActionError("");
+    setActionSuccess("");
+
     try {
       await deleteEvent(eventId, userRole);
       setActionSuccess(`Event "${eventTitle}" deleted.`);
@@ -335,7 +435,9 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       setTimeout(() => setActionSuccess(""), 4000);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      alert(msg || "Failed to delete event.");
+      setActionError(msg || "Failed to delete event.");
+    } finally {
+      setOperatingEventId(null);
     }
   };
 
@@ -399,17 +501,25 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
         </div>
       )}
 
-      {actionSuccess && (
-        <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+      {actionSuccess && !isModalOpen && (
+        <div role="status" className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
           <CheckCircle2 className="size-4 shrink-0 text-emerald-400" />
           <span>{actionSuccess}</span>
         </div>
       )}
 
-      {actionError && (
-        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+      {actionError && !isModalOpen && (
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
           <AlertCircle className="size-4 shrink-0 text-rose-400" />
-          <span>{actionError}</span>
+          <span className="flex-1 wrap-break-word">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError("")}
+            aria-label="Dismiss error"
+            className="p-0.5 rounded text-rose-300/80 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
+          >
+            <X className="size-3.5" />
+          </button>
         </div>
       )}
 
@@ -419,24 +529,26 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
         <div className="relative flex-1">
           <Search className="size-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
-            type="text"
+            type="search"
+            aria-label="Search events"
             placeholder="Search events by title, venue, category, or slug..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-slate-950 border border-white/10 text-white rounded-xl pl-9 pr-4 py-2 focus:border-cyan-400 focus:outline-none"
+            className="w-full bg-slate-950 border border-white/10 text-white rounded-xl pl-9 pr-4 py-2 text-base sm:text-xs focus:border-cyan-400 focus:outline-none"
           />
         </div>
 
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Filter */}
-          <div className="flex items-center gap-1 bg-slate-950 border border-white/10 rounded-xl p-1">
+          <div role="group" aria-label="Filter by status" className="flex items-center gap-1 bg-slate-950 border border-white/10 rounded-xl p-1 overflow-x-auto">
             {["All", "Draft", "Published", "Archived"].map((st) => (
               <button
                 key={st}
                 type="button"
+                aria-pressed={statusFilter === st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-lg font-mono text-[11px] font-semibold transition-all ${
+                className={`px-3 py-1 rounded-lg font-mono text-[11px] font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
                   statusFilter === st
                     ? "bg-cyan-500 text-slate-950"
                     : "text-slate-400 hover:text-white"
@@ -450,6 +562,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
           {/* Domain Filter (Super Admin & Faculty only) */}
           {(isSuperAdmin || isFaculty) && (
             <select
+              aria-label="Filter by domain"
               value={domainFilter}
               onChange={(e) => setDomainFilter(e.target.value)}
               className="bg-slate-950 border border-white/10 text-slate-300 rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none font-mono"
@@ -466,8 +579,9 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
           <button
             type="button"
             onClick={fetchEvents}
-            className="p-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition-colors"
+            className="p-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
             title="Refresh events list"
+            aria-label="Refresh events list"
           >
             <RefreshCw className="size-3.5" />
           </button>
@@ -498,11 +612,13 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
             const validation = validatePublishEvent(event);
             const canEdit =
               isSuperAdmin || (isTeamLead && event.domainScope === leadDomain && event.status === "draft");
+            const showBlockers = event.status === "draft" && !validation.valid && (isSuperAdmin || canEdit);
 
             return (
-              <div
+              <article
                 key={event.id}
-                className="p-4 rounded-2xl bg-slate-900/90 border border-white/10 hover:border-white/20 transition-all flex flex-col justify-between"
+                aria-labelledby={`evt-title-${event.id}`}
+                className="p-4 rounded-2xl bg-slate-900/90 border border-white/10 hover:border-white/20 transition-all flex flex-col justify-between min-w-0"
               >
                 <div>
                   {/* Event Metadata & Status Header */}
@@ -530,7 +646,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                   </div>
 
                   {/* Title & Timing */}
-                  <h4 className="text-sm font-bold text-white mb-1 line-clamp-1">
+                  <h4 id={`evt-title-${event.id}`} className="text-sm font-bold text-white mb-1 line-clamp-2 wrap-break-word">
                     {event.title}
                   </h4>
                   <p className="text-xs text-slate-400 mb-3 line-clamp-2 leading-relaxed">
@@ -554,12 +670,25 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                       </span>
                     </div>
                   </div>
+
+                  {showBlockers && (
+                    <details className="mb-4 rounded-xl border border-amber-500/25 bg-amber-500/5 text-[11px] text-amber-200">
+                      <summary className="cursor-pointer select-none px-3 py-2 font-mono font-semibold rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50">
+                        Not ready to publish · {validation.errors.length} issue{validation.errors.length === 1 ? "" : "s"}
+                      </summary>
+                      <ul className="px-3 pb-2.5 space-y-1 list-disc list-inside text-amber-200/90">
+                        {validation.errors.map((err) => (
+                          <li key={err}>{err}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </div>
 
                 {/* Footer Controls */}
                 <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[10px] font-mono text-slate-400">
-                    {event.startDate ? new Date(event.startDate).toLocaleDateString() : "Date TBA"}
+                    {formatEventDate(event.startDate)}
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -658,15 +787,21 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDelete(event.id, event.title)}
-                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 transition-colors"
+                        disabled={operatingEventId === event.id}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         title="Delete event record"
+                        aria-label={`Delete ${event.title}`}
                       >
-                        <Trash2 className="size-3" />
+                        {operatingEventId === event.id ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          <Trash2 className="size-3" />
+                        )}
                       </button>
                     )}
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -675,20 +810,33 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       {/* Create / Edit Modal Dialog */}
       {isModalOpen && (
         <ModalPortal>
-        <div data-lenis-prevent className="fixed inset-0 z-[60] text-slate-100 font-sans bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-3xl my-8 p-6 md:p-8 rounded-3xl bg-slate-900 border border-white/15 shadow-2xl relative text-left">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-6">
-              <div>
-                <h3 className="text-lg font-display font-bold text-white flex items-center gap-2">
-                  <Calendar className="size-4 text-cyan-400" />
-                  {isFaculty
-                    ? `Audit Event: ${editingEvent?.title}`
-                    : editingEvent
-                    ? `Edit Event: ${editingEvent.title}`
-                    : "Create New Event Draft"}
+        <div
+          data-lenis-prevent
+          className="fixed inset-0 z-[60] text-slate-100 font-sans bg-slate-950/80 backdrop-blur-sm flex items-stretch sm:items-center justify-center sm:p-4 overscroll-contain"
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="event-modal-title"
+            aria-describedby="event-modal-desc"
+            tabIndex={-1}
+            className="w-full max-w-3xl flex flex-col max-h-dvh sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl bg-slate-900 border-white/15 sm:border shadow-2xl relative text-left focus:outline-none"
+          >
+            {/* Modal Header (stays visible while the form scrolls) */}
+            <div className="shrink-0 flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-8 sm:py-5">
+              <div className="min-w-0">
+                <h3 id="event-modal-title" className="text-base sm:text-lg font-display font-bold text-white flex items-start gap-2">
+                  <Calendar className="size-4 text-cyan-400 shrink-0 mt-1" />
+                  <span className="wrap-break-word">
+                    {isFaculty
+                      ? `Audit Event: ${editingEvent?.title}`
+                      : editingEvent
+                      ? `Edit Event: ${editingEvent.title}`
+                      : "Create New Event Draft"}
+                  </span>
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p id="event-modal-desc" className="text-xs text-slate-400 mt-0.5">
                   {isFaculty
                     ? "Read-only inspection for institutional oversight."
                     : "Fill out the required event details and save as a draft."}
@@ -697,284 +845,378 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
 
               <button
                 type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
+                onClick={closeModal}
+                disabled={saving}
+                aria-label="Close dialog"
+                className="shrink-0 p-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-colors disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
               >
                 <X className="size-4" />
               </button>
             </div>
 
-            {actionError && (
-              <div className="mb-6 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="size-4 shrink-0 text-rose-400" />
-                <span>{actionError}</span>
-              </div>
-            )}
+            <form onSubmit={handleSaveDraft} className="flex flex-col flex-1 min-h-0 text-xs">
+              {/* Scrollable body */}
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 py-5 sm:px-8 sm:py-6 space-y-6">
+                {actionError && (
+                  <div role="alert" className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2">
+                    <AlertCircle className="size-4 shrink-0 text-rose-400" />
+                    <span className="wrap-break-word">{actionError}</span>
+                  </div>
+                )}
 
-            <form onSubmit={handleSaveDraft} className="space-y-6 text-xs">
-              {/* Row 1: Title & Slug */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="md:col-span-2">
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Event Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={isFaculty}
-                    placeholder="e.g. PyTorch Deep Learning Sprint"
-                    value={formTitle}
-                    onChange={(e) => handleTitleChange(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
-                  />
-                </div>
+                {actionSuccess && (
+                  <div role="status" className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2">
+                    <CheckCircle2 className="size-4 shrink-0 text-emerald-400" />
+                    <span>{actionSuccess}</span>
+                  </div>
+                )}
 
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Slug (URL Key) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={isFaculty || Boolean(editingEvent)}
-                    placeholder="pytorch-bootcamp-2026"
-                    value={formSlug}
-                    onChange={(e) => setFormSlug(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs font-mono focus:border-cyan-400 focus:outline-none disabled:opacity-50"
-                  />
-                </div>
-              </div>
+                {/* Basics */}
+                <fieldset className="space-y-4">
+                  <legend className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-500 mb-3">01 · Basics</legend>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="md:col-span-2">
+                      <label htmlFor="evt-title" className={LABEL_CLS}>
+                        Event Title *
+                      </label>
+                      <input
+                        id="evt-title"
+                        ref={titleInputRef}
+                        type="text"
+                        required
+                        disabled={isFaculty}
+                        placeholder="e.g. PyTorch Deep Learning Sprint"
+                        value={formTitle}
+                        onChange={(e) => handleTitleChange(e.target.value)}
+                        className={INPUT_CLS}
+                      />
+                    </div>
 
-              {/* Row 2: Category, Domain, Capacity, Fee */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Category *
-                  </label>
-                  <select
-                    disabled={isFaculty}
-                    value={formCategory}
-                    onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3 py-2.5 text-xs focus:border-cyan-400 focus:outline-none font-mono"
+                    <div>
+                      <label htmlFor="evt-slug" className={LABEL_CLS}>
+                        Slug (URL Key) *
+                      </label>
+                      <input
+                        id="evt-slug"
+                        type="text"
+                        required
+                        disabled={isFaculty || Boolean(editingEvent)}
+                        placeholder="pytorch-bootcamp-2026"
+                        value={formSlug}
+                        onChange={(e) => setFormSlug(e.target.value)}
+                        aria-describedby={editingEvent ? "evt-slug-hint" : undefined}
+                        className={`${INPUT_CLS} font-mono`}
+                      />
+                      {editingEvent && !isFaculty && (
+                        <span id="evt-slug-hint" className="text-[10px] text-slate-500 block mt-1">
+                          Locked after creation.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                    <div>
+                      <label htmlFor="evt-category" className={LABEL_CLS}>
+                        Category *
+                      </label>
+                      <select
+                        id="evt-category"
+                        disabled={isFaculty}
+                        value={formCategory}
+                        onChange={(e) => setFormCategory(e.target.value)}
+                        className={`${INPUT_CLS} font-mono`}
+                      >
+                        {CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="evt-domain" className={LABEL_CLS}>
+                        Domain Scope *
+                      </label>
+                      <select
+                        id="evt-domain"
+                        disabled={isFaculty || isTeamLead}
+                        value={formDomain}
+                        onChange={(e) => setFormDomain(e.target.value as LeadDomain)}
+                        className={`${INPUT_CLS} font-mono`}
+                      >
+                        {DOMAINS.map((dom) => (
+                          <option key={dom} value={dom}>
+                            {dom}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="evt-capacity" className={LABEL_CLS}>
+                        Max Capacity Ceiling *
+                      </label>
+                      <input
+                        id="evt-capacity"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        required
+                        disabled={isFaculty}
+                        value={formMaxCapacity}
+                        onChange={(e) => setFormMaxCapacity(e.target.value)}
+                        className={INPUT_CLS}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="evt-fee" className={LABEL_CLS}>
+                        Registration Fee (₹)
+                      </label>
+                      <input
+                        id="evt-fee"
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        max={MAX_REGISTRATION_FEE_INR}
+                        step={1}
+                        disabled={isFaculty}
+                        value={formRegistrationFee}
+                        onChange={(e) => setFormRegistrationFee(e.target.value)}
+                        aria-describedby="evt-fee-hint"
+                        className={INPUT_CLS}
+                      />
+                      <span id="evt-fee-hint" className="text-[10px] text-slate-500 block mt-1">0 = free. Paid via Razorpay.</span>
+                    </div>
+                  </div>
+                </fieldset>
+
+                {/* Schedule */}
+                <fieldset className="space-y-4">
+                  <legend className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-500 mb-3">02 · Schedule</legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label htmlFor="evt-start" className={LABEL_CLS}>
+                        Start Date & Time *
+                      </label>
+                      <input
+                        id="evt-start"
+                        type="datetime-local"
+                        required
+                        disabled={isFaculty}
+                        value={formStartDate}
+                        onChange={(e) => setFormStartDate(e.target.value)}
+                        className={`${INPUT_CLS} font-mono`}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="evt-end" className={LABEL_CLS}>
+                        End Date & Time *
+                      </label>
+                      <input
+                        id="evt-end"
+                        type="datetime-local"
+                        required
+                        disabled={isFaculty}
+                        value={formEndDate}
+                        onChange={(e) => setFormEndDate(e.target.value)}
+                        className={`${INPUT_CLS} font-mono`}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="evt-deadline" className={LABEL_CLS}>
+                        Registration Deadline *
+                      </label>
+                      <input
+                        id="evt-deadline"
+                        type="datetime-local"
+                        required
+                        disabled={isFaculty}
+                        value={formDeadline}
+                        onChange={(e) => setFormDeadline(e.target.value)}
+                        className={`${INPUT_CLS} font-mono`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="evt-time-display" className={LABEL_CLS}>
+                        Time Display Label *
+                      </label>
+                      <input
+                        id="evt-time-display"
+                        type="text"
+                        required
+                        disabled={isFaculty}
+                        placeholder="e.g. 10:00 AM - 4:00 PM IST"
+                        value={formTimeDisplay}
+                        onChange={(e) => setFormTimeDisplay(e.target.value)}
+                        className={INPUT_CLS}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="evt-mode" className={LABEL_CLS}>
+                        Event Mode *
+                      </label>
+                      <select
+                        id="evt-mode"
+                        disabled={isFaculty}
+                        value={formMode}
+                        onChange={(e) => setFormMode(e.target.value)}
+                        className={`${INPUT_CLS} font-mono`}
+                      >
+                        <option value="In-Person">In-Person</option>
+                        <option value="Online">Online</option>
+                        <option value="Hybrid">Hybrid</option>
+                      </select>
+                    </div>
+                  </div>
+                </fieldset>
+
+                {/* Location & host */}
+                <fieldset className="space-y-4">
+                  <legend className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-500 mb-3">03 · Location &amp; Host</legend>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="evt-venue" className={LABEL_CLS}>
+                        Venue / Location *
+                      </label>
+                      <input
+                        id="evt-venue"
+                        type="text"
+                        required
+                        disabled={isFaculty}
+                        placeholder="e.g. Lab Complex 3 // AB-1 High-Perf Lab"
+                        value={formVenue}
+                        onChange={(e) => setFormVenue(e.target.value)}
+                        className={INPUT_CLS}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="evt-speaker" className={LABEL_CLS}>
+                        Speaker / Host (Optional)
+                      </label>
+                      <input
+                        id="evt-speaker"
+                        type="text"
+                        disabled={isFaculty}
+                        placeholder="e.g. Dr. Arvind Rao / DSC Core Team"
+                        value={formSpeaker}
+                        onChange={(e) => setFormSpeaker(e.target.value)}
+                        className={INPUT_CLS}
+                      />
+                    </div>
+                  </div>
+                </fieldset>
+
+                {/* Descriptions */}
+                <fieldset className="space-y-4">
+                  <legend className="text-[10px] font-mono uppercase tracking-[0.2em] text-slate-500 mb-3">04 · Description</legend>
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label htmlFor="evt-description" className={LABEL_CLS}>
+                        Short Overview Summary (min 20 chars) *
+                      </label>
+                      <span
+                        className={`text-[10px] font-mono ${formDescription.trim().length >= 20 ? "text-emerald-400" : "text-slate-500"}`}
+                        aria-hidden="true"
+                      >
+                        {formDescription.trim().length}/20
+                      </span>
+                    </div>
+                    <textarea
+                      id="evt-description"
+                      rows={3}
+                      required
+                      disabled={isFaculty}
+                      placeholder="Brief 2-3 sentence overview displayed on event cards."
+                      value={formDescription}
+                      onChange={(e) => setFormDescription(e.target.value)}
+                      className={`${INPUT_CLS} resize-y min-h-[4.5rem]`}
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <label htmlFor="evt-longbio" className={LABEL_CLS}>
+                        Detailed Briefing & Schedule Bio (min 50 chars) *
+                      </label>
+                      <span
+                        className={`text-[10px] font-mono ${formLongBio.trim().length >= 50 ? "text-emerald-400" : "text-slate-500"}`}
+                        aria-hidden="true"
+                      >
+                        {formLongBio.trim().length}/50
+                      </span>
+                    </div>
+                    <textarea
+                      id="evt-longbio"
+                      rows={5}
+                      required
+                      disabled={isFaculty}
+                      placeholder="Comprehensive description displayed in the event details modal."
+                      value={formLongBio}
+                      onChange={(e) => setFormLongBio(e.target.value)}
+                      className={`${INPUT_CLS} resize-y min-h-[7rem]`}
+                    />
+                  </div>
+                </fieldset>
+
+                {/* Publish readiness (informational) */}
+                {formReadiness && (
+                  <div
+                    className={`rounded-2xl border p-4 text-[11px] ${
+                      formReadiness.valid
+                        ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-200"
+                        : "border-amber-500/25 bg-amber-500/5 text-amber-200"
+                    }`}
                   >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Domain Scope *
-                  </label>
-                  <select
-                    disabled={isFaculty || isTeamLead}
-                    value={formDomain}
-                    onChange={(e) => setFormDomain(e.target.value as LeadDomain)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3 py-2.5 text-xs focus:border-cyan-400 focus:outline-none font-mono disabled:opacity-50"
-                  >
-                    {DOMAINS.map((dom) => (
-                      <option key={dom} value={dom}>
-                        {dom}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Max Capacity Ceiling *
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    required
-                    disabled={isFaculty}
-                    value={formMaxCapacity}
-                    onChange={(e) => setFormMaxCapacity(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Registration Fee (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={MAX_REGISTRATION_FEE_INR}
-                    step={1}
-                    disabled={isFaculty}
-                    value={formRegistrationFee}
-                    onChange={(e) => setFormRegistrationFee(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
-                  />
-                  <span className="text-[10px] text-slate-500 block mt-1">0 = free. Paid via Razorpay.</span>
-                </div>
+                    <p className="font-mono font-semibold flex items-center gap-2">
+                      {formReadiness.valid ? (
+                        <CheckCircle2 className="size-3.5 shrink-0" />
+                      ) : (
+                        <AlertCircle className="size-3.5 shrink-0" />
+                      )}
+                      {formReadiness.valid
+                        ? "Ready to publish once saved."
+                        : `Draft can be saved — ${formReadiness.errors.length} item${formReadiness.errors.length === 1 ? "" : "s"} must be fixed before publishing:`}
+                    </p>
+                    {!formReadiness.valid && (
+                      <ul className="mt-2 space-y-1 list-disc list-inside text-amber-200/90">
+                        {formReadiness.errors.map((err) => (
+                          <li key={err}>{err}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* Row 3: Dates & Timings */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Start Date & Time *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    required
-                    disabled={isFaculty}
-                    value={formStartDate}
-                    onChange={(e) => setFormStartDate(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    End Date & Time *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    required
-                    disabled={isFaculty}
-                    value={formEndDate}
-                    onChange={(e) => setFormEndDate(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Registration Deadline *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    required
-                    disabled={isFaculty}
-                    value={formDeadline}
-                    onChange={(e) => setFormDeadline(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* Row 4: Venue, Mode, Speaker & Display Time String */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Venue / Location *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={isFaculty}
-                    placeholder="e.g. Lab Complex 3 // AB-1 High-Perf Lab"
-                    value={formVenue}
-                    onChange={(e) => setFormVenue(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Time Display Label *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    disabled={isFaculty}
-                    placeholder="e.g. 10:00 AM - 4:00 PM IST"
-                    value={formTimeDisplay}
-                    onChange={(e) => setFormTimeDisplay(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Event Mode *
-                  </label>
-                  <select
-                    disabled={isFaculty}
-                    value={formMode}
-                    onChange={(e) => setFormMode(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3 py-2.5 text-xs focus:border-cyan-400 focus:outline-none font-mono"
-                  >
-                    <option value="In-Person">In-Person</option>
-                    <option value="Online">Online</option>
-                    <option value="Hybrid">Hybrid</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Speaker / Host (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    disabled={isFaculty}
-                    placeholder="e.g. Dr. Arvind Rao / DSC Core Team"
-                    value={formSpeaker}
-                    onChange={(e) => setFormSpeaker(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Row 5: Descriptions */}
-              <div className="space-y-4">
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Short Overview Summary (min 20 chars) *
-                  </label>
-                  <textarea
-                    rows={2}
-                    required
-                    disabled={isFaculty}
-                    placeholder="Brief 2-3 sentence overview displayed on event cards."
-                    value={formDescription}
-                    onChange={(e) => setFormDescription(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl p-3 text-xs focus:border-cyan-400 focus:outline-none resize-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
-                    Detailed Briefing & Schedule Bio (min 50 chars) *
-                  </label>
-                  <textarea
-                    rows={4}
-                    required
-                    disabled={isFaculty}
-                    placeholder="Comprehensive description displayed in the event details modal."
-                    value={formLongBio}
-                    onChange={(e) => setFormLongBio(e.target.value)}
-                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl p-3 text-xs focus:border-cyan-400 focus:outline-none resize-none"
-                  />
-                </div>
-              </div>
-
-              {/* Modal Action Buttons */}
-              <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+              {/* Modal Action Buttons (always reachable) */}
+              <div className="shrink-0 px-5 py-4 sm:px-8 border-t border-white/10 bg-slate-900 sm:rounded-b-3xl flex items-center justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold"
+                  onClick={closeModal}
+                  disabled={saving}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs font-semibold disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
                 >
-                  Close
+                  {isFaculty ? "Close" : "Cancel"}
                 </button>
 
                 {!isFaculty && (
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-bold text-xs hover:brightness-110 transition-all flex items-center gap-2 shadow-lg shadow-cyan-500/20 disabled:opacity-50 cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-bold text-xs hover:brightness-110 transition-all flex items-center gap-2 shadow-lg shadow-cyan-500/20 disabled:opacity-50 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
                   >
                     {saving && <RefreshCw className="size-3.5 animate-spin" />}
-                    <span>{editingEvent ? "Save Event Changes" : "Save as Draft"}</span>
+                    <span>{saving ? "Saving…" : editingEvent ? "Save Event Changes" : "Save as Draft"}</span>
                   </button>
                 )}
               </div>

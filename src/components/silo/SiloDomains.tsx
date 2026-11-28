@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "@tanstack/react-router";
-import { Cpu, Database, Layout, BarChart3, ArrowRight, Terminal } from "lucide-react";
+import { Cpu, Database, Layout, BarChart3, ArrowRight } from "lucide-react";
+import { Reveal, RevealItem, SectionLabel } from "@/components/site/Editorial";
 
 const domainList = [
   {
@@ -45,98 +46,71 @@ export const SiloDomains: React.FC = () => {
   return (
     <section
       id="domains"
-      className="w-full py-8 sm:py-14 px-4 sm:px-8 max-w-7xl mx-auto"
+      aria-labelledby="domains-title"
+      className="w-full py-20 sm:py-28 px-4 sm:px-8 max-w-7xl mx-auto"
     >
-      {/* Section Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
+      <Reveal className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b-2 border-slate-900">
         <div>
-          <div className="flex items-center gap-3">
-            <span className="size-8 rounded-xl border-2 border-blue-600 bg-blue-50 flex items-center justify-center font-mono text-xs font-bold text-blue-700 shadow-xs">
-              02
-            </span>
-            <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50/80 px-4 py-1 text-[11px] font-mono uppercase tracking-[0.2em] text-blue-700 font-bold">
-              <span>RESEARCH DIVISIONS</span>
-            </div>
-          </div>
-          <h2 className="text-3xl sm:text-5xl font-black uppercase tracking-tight text-slate-900 mt-3 font-sans">
+          <SectionLabel num="02">RESEARCH DIVISIONS</SectionLabel>
+          <h2
+            id="domains-title"
+            className="mt-4 font-display text-4xl sm:text-6xl font-bold uppercase tracking-tighter text-slate-900 leading-[0.95]"
+          >
             OUR CORE DOMAINS
           </h2>
-          <p className="text-xs sm:text-sm font-mono text-slate-600 mt-2 max-w-xl">
+          <p className="text-sm sm:text-base text-slate-600 mt-4 max-w-xl leading-relaxed">
             Specialized engineering squads operating across deep learning, high-throughput systems,
             modern interactive frontends, and statistical modeling.
           </p>
         </div>
 
-        <div>
-          <Link
-            to="/about"
-            className="inline-flex items-center gap-2 rounded-full border border-slate-300 hover:border-blue-600 bg-white hover:bg-blue-50 px-6 py-2.5 text-xs font-mono font-bold tracking-wider text-slate-800 hover:text-blue-700 transition-all uppercase cursor-pointer shadow-xs"
-          >
-            <span>LEARN OUR METHODOLOGY</span>
-            <ArrowRight className="size-3.5 text-blue-600" />
-          </Link>
-        </div>
-      </div>
+        <Link
+          to="/about"
+          className="group self-start lg:self-auto inline-flex items-center gap-2 min-h-11 rounded-full border-2 border-slate-900 px-6 text-xs font-mono font-bold tracking-wider text-slate-900 hover:bg-slate-900 hover:text-white transition-colors duration-200 uppercase cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-wb-blue focus-visible:ring-offset-2"
+        >
+          <span>LEARN OUR METHODOLOGY</span>
+          <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true" />
+        </Link>
+      </Reveal>
 
-      {/* 4 Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <Reveal as="ol" stagger className="divide-y divide-slate-200 border-b border-slate-200">
         {domainList.map((dom) => {
           const Icon = dom.icon;
           return (
-            <div
+            <RevealItem
+              as="li"
               key={dom.num}
-              className="group relative rounded-3xl border-2 border-slate-200 bg-white p-8 sm:p-10 flex flex-col justify-between hover:border-blue-600 hover:shadow-xl hover:shadow-blue-600/10 transition-all duration-300"
+              className="py-8 sm:py-10 grid grid-cols-[3rem_1fr] md:grid-cols-[5rem_minmax(0,1.1fr)_minmax(0,1fr)] gap-x-4 sm:gap-x-8 gap-y-4"
             >
-              <div>
-                <div className="flex items-center justify-between pb-6 border-b border-slate-200">
-                  <div className="flex items-center gap-3">
-                    <div className="size-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-700 shadow-xs">
-                      <Icon className="size-6" />
-                    </div>
-                    <div>
-                      <span className="font-mono text-xs font-bold text-blue-700 tracking-wider">
-                        {dom.code}
-                      </span>
-                      <h3 className="text-2xl font-black text-slate-900 tracking-tight font-sans">
-                        {dom.title}
-                      </h3>
-                    </div>
-                  </div>
-                  <span className="font-mono text-3xl font-black text-slate-200 group-hover:text-blue-200 transition-colors">
-                    {dom.num}
-                  </span>
-                </div>
+              <span className="font-mono text-2xl sm:text-4xl font-bold text-slate-300 leading-none">{dom.num}</span>
 
-                <div className="pt-6 space-y-3">
-                  <span className="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-700 font-mono text-xs font-bold border border-blue-200">
-                    {dom.tagline}
-                  </span>
-                  <p className="text-xs sm:text-sm text-slate-600 font-sans leading-relaxed">
-                    {dom.desc}
-                  </p>
-                </div>
-              </div>
-
-              {/* Skills Footer */}
-              <div className="pt-8 mt-6 border-t border-slate-200">
-                <span className="block font-mono text-[10px] text-slate-400 uppercase tracking-widest mb-2 font-bold">
-                  CORE INFRASTRUCTURE:
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] font-bold text-wb-blue tracking-wider">
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  {dom.code}
                 </span>
-                <div className="flex flex-wrap gap-2">
-                  {dom.skills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="px-3 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 font-mono text-xs font-medium hover:border-blue-300 transition-colors"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
+                <h3 className="mt-2 font-display text-2xl sm:text-4xl font-bold tracking-tight text-slate-900 leading-tight">
+                  {dom.title}
+                </h3>
+                <p className="mt-1 text-sm font-mono text-slate-500">{dom.tagline}</p>
               </div>
-            </div>
+
+              <div className="col-start-2 md:col-start-3 min-w-0">
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed">{dom.desc}</p>
+                <span className="sr-only">Core infrastructure:</span>
+                <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-mono text-slate-700">
+                  {dom.skills.map((skill) => (
+                    <li key={skill} className="flex items-center gap-1.5">
+                      <span aria-hidden="true" className="size-1 bg-wb-blue" />
+                      {skill}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </RevealItem>
           );
         })}
-      </div>
+      </Reveal>
     </section>
   );
 };

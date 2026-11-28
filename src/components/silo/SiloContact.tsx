@@ -75,18 +75,19 @@ export const SiloContact: React.FC = () => {
           <form onSubmit={handleSubmit} className="space-y-8">
             {/* Inquiry Type Selector */}
             <div>
-              <label className="block text-xs font-mono uppercase tracking-widest text-slate-500 mb-3 font-semibold">
+              <span id="inquiry-type-label" className="block text-xs font-mono uppercase tracking-widest text-slate-500 mb-3 font-semibold">
                 Select inquiry classification
-              </label>
-              <div className="flex flex-wrap gap-2.5">
+              </span>
+              <div role="group" aria-labelledby="inquiry-type-label" className="flex flex-wrap gap-2.5">
                 {inquiryTypes.map((type) => {
                   const isSelected = selectedType === type;
                   return (
                     <button
                       key={type}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => setSelectedType(type)}
-                      className={`px-5 py-2.5 rounded-full text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border ${
+                      className={`min-h-11 px-5 py-2.5 rounded-full text-xs font-mono uppercase tracking-wider transition-all cursor-pointer border ${
                         isSelected
                           ? "bg-blue-600 text-white border-blue-600 font-bold shadow-sm"
                           : "border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-400 hover:text-blue-600"

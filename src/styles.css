@@ -80,6 +80,30 @@
     background-color: #dbeafe;
     color: #0052cc;
   }
+
+  /* Visible keyboard focus everywhere (components may refine with focus-visible:ring-*). */
+  :focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+}
+
+/* ─── Editorial Ticker ───────────────────────────────────── */
+/* Driven by Motion (scroll-velocity marquee) in Editorial.tsx. */
+.dsc-marquee {
+  will-change: transform;
+}
+
+/* ─── Reduced Motion ─────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ─── Clean Technical Data Grid Pattern (White & Blue) ───── */

@@ -1,0 +1,9 @@
+# Local secrets for `npx wrangler dev` — copy to .dev.vars (git-ignored) and fill in.
+# Production values are set with `npx wrangler secret put <NAME>`, never committed.
+FIREBASE_CLIENT_EMAIL=
+FIREBASE_PRIVATE_KEY=
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+# Allow the local Vite dev server to call the local Worker
+ALLOWED_ORIGIN=http://localhost:3000

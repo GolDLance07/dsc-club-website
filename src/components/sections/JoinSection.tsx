@@ -1,5 +1,16 @@
 import React, { useState, useEffect } from "react";
-import { submitRecruitmentApplication } from "@/lib/appwrite";
+import { submitCandidateApplication } from "@/lib/firebase/recruitment";
+import { getSystemSettings, SETTINGS_CHANGED_EVENT } from "@/lib/firebase/settings";
+import type { LeadDomain } from "@/types/models";
+
+// Must match the club domains accepted by firestore.rules (isValidDomain) and the admin Recruitment tab.
+const DOMAIN_OPTIONS: LeadDomain[] = [
+  "Technical",
+  "AI & Data Science",
+  "Design & Media",
+  "Content & Editorial",
+  "Management & PR",
+];
 
 export const JoinSection: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -16,23 +27,20 @@ export const JoinSection: React.FC = () => {
   const [toastMessage, setToastMessage] = useState("Application Submitted Successfully!");
 
   useEffect(() => {
-    const checkRecruitmentStatus = () => {
-      const storedStatus = localStorage.getItem("dsc_recruitment_open");
-      if (storedStatus === "false") {
+    // Hiring open/closed is controlled from Admin → Recruitment (Firestore /system_settings/global).
+    const checkRecruitmentStatus = async () => {
+      try {
+        const settings = await getSystemSettings();
+        const deadlinePassed = new Date(settings.hiringDeadline).getTime() <= Date.now();
+        setIsRecruitmentOpen(settings.isHiringOpen && !deadlinePassed);
+      } catch {
         setIsRecruitmentOpen(false);
-      } else {
-        setIsRecruitmentOpen(true);
       }
     };
 
     checkRecruitmentStatus();
-    window.addEventListener("dsc_recruitment_status_updated", checkRecruitmentStatus);
-    window.addEventListener("storage", checkRecruitmentStatus);
-
-    return () => {
-      window.removeEventListener("dsc_recruitment_status_updated", checkRecruitmentStatus);
-      window.removeEventListener("storage", checkRecruitmentStatus);
-    };
+    window.addEventListener(SETTINGS_CHANGED_EVENT, checkRecruitmentStatus);
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, checkRecruitmentStatus);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -43,31 +51,34 @@ export const JoinSection: React.FC = () => {
     }
 
     setIsSubmitting(true);
+    let succeeded = false;
     try {
-      await submitRecruitmentApplication({
+      await submitCandidateApplication({
         fullName: formData.fullName,
         email: formData.email,
         registrationNumber: formData.regNo,
-        phone: "",
-        preferredTeam: formData.domain || "General",
+        primaryTeam: formData.domain as LeadDomain,
         portfolioUrl: formData.portfolio,
         whyJoin: formData.reason,
       });
-      setToastMessage("Application Submitted to Appwrite Successfully!");
-    } catch (err) {
-      console.warn("Appwrite submission fallback:", err);
+      succeeded = true;
       setToastMessage("Application Submitted Successfully!");
+    } catch (err) {
+      // Previously failures were reported as success; surface them so applicants can retry.
+      setToastMessage(err instanceof Error ? `Submission failed: ${err.message}` : "Submission failed. Please try again.");
     } finally {
       setIsSubmitting(false);
       setShowToast(true);
-      setFormData({
-        fullName: "",
-        email: "",
-        regNo: "",
-        domain: "",
-        portfolio: "",
-        reason: "",
-      });
+      if (succeeded) {
+        setFormData({
+          fullName: "",
+          email: "",
+          regNo: "",
+          domain: "",
+          portfolio: "",
+          reason: "",
+        });
+      }
       setTimeout(() => {
         setShowToast(false);
       }, 4000);
@@ -163,15 +174,11 @@ export const JoinSection: React.FC = () => {
                   <option value="" disabled>
                     Select a domain
                   </option>
-                  <option value="Software Dev Team">Software Dev Team</option>
-                  <option value="Technical Team">Technical Team</option>
-                  <option value="Event Management Team">Event Management Team</option>
-                  <option value="HR Team">HR Team</option>
-                  <option value="PR & Outreach Team">PR & Outreach Team</option>
-                  <option value="Content Team">Content Team</option>
-                  <option value="Social Media Team">Social Media Team</option>
-                  <option value="Design Team">Design Team</option>
-                  <option value="Photography Team">Photography Team</option>
+                  {DOMAIN_OPTIONS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -205,7 +212,7 @@ export const JoinSection: React.FC = () => {
               className="cta-btn primary-btn full-width margin-top-md"
               disabled={isSubmitting}
             >
-              {isSubmitting ? "Submitting to Appwrite..." : "Submit Application"}{" "}
+              {isSubmitting ? "Submitting..." : "Submit Application"}{" "}
               <i className="fa-solid fa-paper-plane"></i>
             </button>
           </form>

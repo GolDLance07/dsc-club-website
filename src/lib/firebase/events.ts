@@ -134,6 +134,11 @@ const FALLBACK_EVENTS: CentralizedClubEvent[] = [
 
 let localEventsStore: CentralizedClubEvent[] = [...FALLBACK_EVENTS];
 
+/** Firestore rejects `undefined` field values (e.g. an empty optional Speaker), so drop them before writes. */
+function withoutUndefined<T extends object>(obj: T): T {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as T;
+}
+
 /**
  * Retrieves all events for the admin panel based on role and domain.
  * - Team Leads: Query restricted to their domainScope.
@@ -322,7 +327,7 @@ export async function createEventDraft(
   const db = getFirebaseFirestore();
   if (!db) throw new Error("Firestore instance unavailable.");
 
-  await setDoc(doc(db, FIRESTORE_COLLECTIONS.EVENTS, eventId), newEvent);
+  await setDoc(doc(db, FIRESTORE_COLLECTIONS.EVENTS, eventId), withoutUndefined(newEvent));
   return newEvent;
 }
 
@@ -356,6 +361,11 @@ export async function updateEventDraft(
 
   // 1. Team Lead Protected Field Check
   if (userRole === "team_lead") {
+    // The edit form always sends the (locked) domainScope; an unchanged value is not a modification.
+    if (updates.domainScope === leadDomain) {
+      const { domainScope: _unchanged, ...rest } = updates;
+      updates = rest;
+    }
     const keys = Object.keys(updates);
     for (const key of keys) {
       if (PROTECTED_SYSTEM_FIELDS.includes(key)) {
@@ -367,10 +377,10 @@ export async function updateEventDraft(
   }
 
   const now = new Date().toISOString();
-  const safeUpdates = {
+  const safeUpdates = withoutUndefined({
     ...updates,
     updatedAt: now,
-  };
+  });
 
   if (!isFirebaseConfigured()) {
     if (import.meta.env.PROD) {

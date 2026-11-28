@@ -11,6 +11,7 @@ import {
   validatePublishEvent,
   isWorkerConfigured,
 } from "@/lib/firebase/events";
+import { isValidRegistrationFee, MAX_REGISTRATION_FEE_INR } from "@/lib/shared/event-validation";
 import {
   Calendar,
   Clock,
@@ -30,6 +31,7 @@ import {
   ShieldAlert,
   Loader2,
 } from "lucide-react";
+import { ModalPortal } from "@/components/ui/modal-portal";
 
 interface EventsAdminViewProps {
   userRole: RoleType;
@@ -92,7 +94,9 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
   const [formStartDate, setFormStartDate] = useState<string>("");
   const [formEndDate, setFormEndDate] = useState<string>("");
   const [formDeadline, setFormDeadline] = useState<string>("");
-  const [formMaxCapacity, setFormMaxCapacity] = useState<number>(100);
+  const [formMaxCapacity, setFormMaxCapacity] = useState<string>("100");
+  // Kept as a string so the field can be cleared and retyped without coercing "" to 0.
+  const [formRegistrationFee, setFormRegistrationFee] = useState<string>("0");
   const [formDescription, setFormDescription] = useState<string>("");
   const [formLongBio, setFormLongBio] = useState<string>("");
 
@@ -139,7 +143,8 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setFormStartDate(future.toISOString().slice(0, 16));
     setFormEndDate(new Date(future.getTime() + 4 * 60 * 60 * 1000).toISOString().slice(0, 16));
     setFormDeadline(deadline.toISOString().slice(0, 16));
-    setFormMaxCapacity(150);
+    setFormMaxCapacity("150");
+    setFormRegistrationFee("0");
     setFormDescription("");
     setFormLongBio("");
     setIsModalOpen(true);
@@ -161,7 +166,8 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setFormStartDate(event.startDate ? event.startDate.slice(0, 16) : "");
     setFormEndDate(event.endDate ? event.endDate.slice(0, 16) : "");
     setFormDeadline(event.registrationDeadline ? event.registrationDeadline.slice(0, 16) : "");
-    setFormMaxCapacity(event.maxCapacity || 100);
+    setFormMaxCapacity(String(event.maxCapacity || 100));
+    setFormRegistrationFee(String(event.registrationFee ?? 0));
     setFormDescription(event.description || "");
     setFormLongBio(event.longBio || "");
     setIsModalOpen(true);
@@ -188,6 +194,13 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       return;
     }
 
+    const registrationFee = formRegistrationFee.trim() === "" ? 0 : Number(formRegistrationFee);
+    if (!isValidRegistrationFee(registrationFee)) {
+      setActionError(`Registration fee must be a whole number of rupees between 0 and ${MAX_REGISTRATION_FEE_INR}.`);
+      setSaving(false);
+      return;
+    }
+
     const payload = {
       title: formTitle.trim(),
       slug: formSlug.trim() || formTitle.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-"),
@@ -195,12 +208,13 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       domainScope: isTeamLead ? leadDomain : formDomain,
       venue: formVenue.trim(),
       mode: formMode,
-      speaker: formSpeaker.trim() || undefined,
+      speaker: formSpeaker.trim(),
       timeDisplay: formTimeDisplay.trim(),
       startDate: new Date(formStartDate).toISOString(),
       endDate: new Date(formEndDate).toISOString(),
       registrationDeadline: new Date(formDeadline).toISOString(),
       maxCapacity: Number(formMaxCapacity) || 100,
+      registrationFee,
       description: formDescription.trim(),
       longBio: formLongBio.trim(),
       isRegistrationOpen: true,
@@ -536,6 +550,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                       <Users className="size-3 text-cyan-400 shrink-0" />
                       <span>
                         Capacity: <strong>{event.currentRegistrations || 0}</strong> / {event.maxCapacity} attendees
+                        {(event.registrationFee ?? 0) > 0 ? ` • ₹${event.registrationFee}` : " • Free"}
                       </span>
                     </div>
                   </div>
@@ -659,7 +674,8 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
 
       {/* Create / Edit Modal Dialog */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <ModalPortal>
+        <div data-lenis-prevent className="fixed inset-0 z-[60] text-slate-100 font-sans bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
           <div className="w-full max-w-3xl my-8 p-6 md:p-8 rounded-3xl bg-slate-900 border border-white/15 shadow-2xl relative text-left">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-white/10 pb-4 mb-6">
@@ -729,8 +745,8 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Category, Domain, Venue */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Row 2: Category, Domain, Capacity, Fee */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
                   <label className="text-[11px] font-mono text-slate-300 block mb-1">
                     Category *
@@ -777,9 +793,26 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                     required
                     disabled={isFaculty}
                     value={formMaxCapacity}
-                    onChange={(e) => setFormMaxCapacity(Number(e.target.value))}
+                    onChange={(e) => setFormMaxCapacity(e.target.value)}
                     className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
                   />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-mono text-slate-300 block mb-1">
+                    Registration Fee (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_REGISTRATION_FEE_INR}
+                    step={1}
+                    disabled={isFaculty}
+                    value={formRegistrationFee}
+                    onChange={(e) => setFormRegistrationFee(e.target.value)}
+                    className="w-full bg-slate-950 border border-white/20 text-white rounded-xl px-3.5 py-2.5 text-xs focus:border-cyan-400 focus:outline-none"
+                  />
+                  <span className="text-[10px] text-slate-500 block mt-1">0 = free. Paid via Razorpay.</span>
                 </div>
               </div>
 
@@ -948,6 +981,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

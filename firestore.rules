@@ -177,6 +177,7 @@ service cloud.firestore {
               'registrationDeadline',
               'isRegistrationOpen',
               'externalRegistrationUrl',
+              'registrationFee',
               'updatedAt'
             ])
           )
@@ -195,11 +196,10 @@ service cloud.firestore {
       allow read: if isSuperAdmin() || isFaculty() ||
         (isAuthenticated() && resource.data.email == request.auth.token.email);
 
-      // CREATE: Public attendee registration for valid published events.
-      allow create: if request.resource.data.eventId is string
-        && request.resource.data.fullName is string
-        && request.resource.data.email is string
-        && request.resource.data.registrationStatus in ['confirmed', 'waitlisted'];
+      // CREATE: Client-side creates are DENIED. Registrations (free and Razorpay-paid) are created
+      // only by the trusted Cloudflare Worker (POST /api/registrations), which reads the fee from the
+      // event, verifies payments server-side, and maintains the event's currentRegistrations counter.
+      allow create: if false;
 
       // UPDATE / DELETE: Strictly Super Admin.
       allow update: if isSuperAdmin();
@@ -217,6 +217,26 @@ service cloud.firestore {
       allow create: if isAuthenticated();
 
       // UPDATE / DELETE: Immutable audit logs; updates denied, deletion Super Admin only.
+      allow update: if false;
+      allow delete: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // 5b. Finance Ledger (append-only)
+    // =========================================================================
+    match /finance_transactions/{txnId} {
+      // READ: Super Admin & Faculty Coordinator (oversight).
+      allow read: if isSuperAdmin() || isFaculty();
+
+      // CREATE: Super Admin only, with a positive amount and a valid type. Sheet totals are derived client-side.
+      allow create: if isSuperAdmin()
+        && request.resource.data.type in ['income', 'expense']
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.sheetId is string
+        && request.resource.data.addedByEmail is string;
+
+      // UPDATE: disabled — corrections are made by deleting and re-adding (both audited).
       allow update: if false;
       allow delete: if isSuperAdmin();
     }

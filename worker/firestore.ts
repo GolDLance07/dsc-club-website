@@ -395,6 +395,131 @@ export async function recordActivityLog(
   }
 }
 
+// =========================================================================
+// Generic Document Helpers (used by registrations & payments)
+// =========================================================================
+
+function documentsBaseUrl(projectId: string): string {
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`;
+}
+
+/** Fully-qualified Firestore document resource name, as required by :commit writes. */
+export function documentName(projectId: string, collectionId: string, docId: string): string {
+  return `projects/${projectId}/databases/(default)/documents/${collectionId}/${docId}`;
+}
+
+export function toFirestoreFields(data: Record<string, unknown>): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(data)) {
+    if (v === undefined) continue;
+    fields[k] = jsToFirestoreValue(v);
+  }
+  return fields;
+}
+
+/**
+ * Reads any document by collection + id. Returns null when it does not exist.
+ */
+export async function getDocument<T = Record<string, unknown>>(
+  projectId: string,
+  accessToken: string,
+  collectionId: string,
+  docId: string
+): Promise<FirestoreEventDoc<T> | null> {
+  const res = await fetch(`${documentsBaseUrl(projectId)}/${collectionId}/${encodeURIComponent(docId)}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Firestore read failed (HTTP ${res.status}): ${errText}`);
+  }
+
+  const rawDoc = (await res.json()) as {
+    name: string;
+    fields?: Record<string, Record<string, unknown>>;
+    updateTime: string;
+  };
+
+  return { data: firestoreDocToJs<T>(rawDoc), updateTime: rawDoc.updateTime, name: rawDoc.name };
+}
+
+/**
+ * Runs a structured query with AND-ed equality filters on a single collection.
+ * Equality-only filters are served by Firestore's automatic single-field indexes.
+ */
+export async function queryDocumentsByEquality<T = Record<string, unknown>>(
+  projectId: string,
+  accessToken: string,
+  collectionId: string,
+  filters: Record<string, string | number | boolean>,
+  maxResults = 20
+): Promise<Array<FirestoreEventDoc<T>>> {
+  const fieldFilters = Object.entries(filters).map(([fieldPath, value]) => ({
+    fieldFilter: { field: { fieldPath }, op: "EQUAL", value: jsToFirestoreValue(value) },
+  }));
+
+  const where =
+    fieldFilters.length === 1
+      ? fieldFilters[0]
+      : { compositeFilter: { op: "AND", filters: fieldFilters } };
+
+  const res = await fetch(`${documentsBaseUrl(projectId)}:runQuery`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      structuredQuery: { from: [{ collectionId }], where, limit: maxResults },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Firestore query failed (HTTP ${res.status}): ${errText}`);
+  }
+
+  const rows = (await res.json()) as Array<{
+    document?: { name: string; fields?: Record<string, Record<string, unknown>>; updateTime: string };
+  }>;
+
+  return rows
+    .filter((row) => row.document)
+    .map((row) => ({
+      data: firestoreDocToJs<T>(row.document!),
+      updateTime: row.document!.updateTime,
+      name: row.document!.name,
+    }));
+}
+
+/**
+ * Atomically applies multiple writes (all succeed or none do).
+ * Throws ConcurrencyError when any write precondition fails, so callers can re-read and retry.
+ */
+export async function commitWrites(
+  projectId: string,
+  accessToken: string,
+  writes: Array<Record<string, unknown>>
+): Promise<void> {
+  const res = await fetch(`${documentsBaseUrl(projectId)}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ writes }),
+  });
+
+  if (res.status === 409 || res.status === 412) {
+    throw new ConcurrencyError("Firestore commit precondition failed due to a concurrent update.", 409);
+  }
+
+  if (!res.ok) {
+    const errText = await res.text();
+    // Firestore reports failed preconditions as HTTP 400 FAILED_PRECONDITION / 409 ABORTED.
+    if (errText.includes("FAILED_PRECONDITION") || errText.includes("ABORTED")) {
+      throw new ConcurrencyError("Firestore commit precondition failed due to a concurrent update.", 409);
+    }
+    throw new Error(`Firestore commit failed (HTTP ${res.status}): ${errText}`);
+  }
+}
+
 export class ConcurrencyError extends Error {
   statusCode: number;
   constructor(message: string, statusCode = 409) {

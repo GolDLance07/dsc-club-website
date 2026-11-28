@@ -10,17 +10,17 @@
 ## 1. Handoff Summary
 
 ### Overall Status
-The DSC VIT Bhopal website and management platform is largely implemented on a **Firebase Auth + Firestore (Spark plan) + Cloudflare Worker** architecture, with **RBAC role assignment** completed, deployed, and manually verified by the project owner. However, there is an **outstanding reported frontend UI bug** in the Event Management modal form (`src/components/events/EventsAdminView.tsx`), **Razorpay payment integration is not implemented**, and several secondary admin modules still rely on legacy Appwrite / `localStorage` (`src/lib/data-engine.ts`) rather than Firestore.
+The DSC VIT Bhopal website and management platform is largely implemented on a **Firebase Auth + Firestore (Spark plan) + Cloudflare Worker** architecture, with **RBAC role assignment** completed, deployed, and manually verified by the project owner. The Event Management modal bug has been **diagnosed and fixed in code** (pending browser confirmation), **Razorpay payments are implemented** (pending Test Mode E2E), and all admin/public modules now use **Firestore**; `src/lib/data-engine.ts` remains only as the offline fallback when Firebase is unconfigured, and the Appwrite client has been removed.
 
 | Area | Current Status | Notes |
 | :--- | :--- | :--- |
 | **Public Website & Event Integration** | Implemented (Needs live browser E2E verification) | Public routes (`/`, `/events`, `/register`, etc.) read published Firestore events via `usePublicEvents()`. |
 | **Firebase Auth & 4-Role RBAC** | **Completed & Verified** | Custom claims via `POST /api/admin/assign-role` on Cloudflare Worker; deployed and manually verified by project owner. |
 | **Event Lifecycle Worker API** | Implemented (Security suite passes; live E2E pending) | `publish`, `unpublish`, `archive`, and `delete` enforced server-side with Firebase ID token & custom claim checks. |
-| **Event Management Form UI** | **Known Bug (Reported / Not Yet Reproduced)** | Reported issue preventing proper typing into some modal form fields in `EventsAdminView.tsx`. |
+| **Event Management Form UI** | **Fixed in code (Needs browser confirmation)** | Root cause: modals trapped by a transformed ancestor + covered by the fixed navbar; Lenis wheel hijack; numeric coercion; `undefined` Firestore writes; team-lead `domainScope` rejection. See Section 5. |
 | **Event Posters & Cloudflare R2** | **Removed / Deferred** | Poster UI, upload, R2 bucket (`POSTERS_BUCKET`), and Worker poster routes were intentionally removed for now. |
-| **Payments (Razorpay)** | **Not Implemented / Pending** | Out of scope so far; registrations currently use static/manual UPI QR + UTR entry via `dataEngine`. |
-| **Secondary Admin Modules** | **Legacy Local/Appwrite Persistence** | Registrations, Finance, Faculty Oversight, System Settings/Banner, and Join flow still use `src/lib/data-engine.ts` (`localStorage` / Appwrite). |
+| **Payments (Razorpay)** | **Implemented (Test-mode E2E pending)** | Event registrations moved to Firestore via Worker; paid events use Razorpay Orders + Checkout + signature verification + webhook. See Section 4a. |
+| **Secondary Admin Modules** | **Migrated to Firestore** | Registrations, Finance, Dashboard, Faculty Oversight, Settings/Banner, Backup, Hiring Portal and Join flow use `src/lib/firebase/*`. `dataEngine` = offline fallback only. Appwrite client removed. |
 
 ### What to Fix Next
 1. **Reproduce and fix the Event Management modal input bug** in `src/components/events/EventsAdminView.tsx` (investigate `Lenis` smooth-scroll interaction with `fixed inset-0 overflow-y-auto`, `Number(e.target.value)` coercion on `formMaxCapacity`, and `disabled` role flags).
@@ -106,62 +106,57 @@ The Role-Based Access Control (RBAC) system is **implemented, deployed, and manu
 
 ---
 
-## 5. Known Issue — Event Management Form UI
+## 4a. Event Registrations & Razorpay Payments
 
-> [!WARNING]
-> **Status: Reported / Not Yet Reproduced — Outstanding Bug Requiring Investigation**  
-> The project owner reported an issue preventing proper typing into some form fields in the Event Management modal. This behavior has **not yet been reproduced** in an interactive browser session during this audit.
+- **Flow:** `RegistrationPortal` → `POST /api/registrations` (Worker reads `registrationFee` from the Firestore event; free → confirmed/waitlisted immediately; paid → Razorpay order + `pending_payment` registration) → Razorpay Checkout → `POST /api/payments/verify` (HMAC signature check, payment fetched from Razorpay and captured if only authorized) → confirmed. `POST /api/payments/webhook` (`payment.captured`, `order.paid`, `payment.failed`) confirms if the browser never calls verify.
+- **Idempotent:** verify + webhook can both arrive; the event's `currentRegistrations` is incremented once (atomic Firestore commit with `updateTime` precondition). Seats are counted only for confirmed registrations; pending payments do not hold seats (a concurrent last-seat payment can overbook by one and is flagged in `/activity_logs`).
+- **Rules:** paid events reject new registrations when full; one active registration per email per event; team pays one fee per registration.
+- **Files:** `worker/payments.ts`, `worker/index.ts`, `worker/firestore.ts` (generic commit/query helpers), `src/lib/payments/razorpay.ts`, `src/lib/firebase/registrations.ts`, `RegistrationPortal.tsx`, `RegistrationsAdminView.tsx` (reads Firestore), `EventsAdminView.tsx` (fee field), `firestore.rules` (client registration creates denied; `registrationFee` editable by team leads on drafts).
+- **Tests:** `npm run test:payments` (offline; fakes Firestore + Razorpay).
+- **Not included:** refunds (do them in the Razorpay Dashboard), automatic Finance ledger entries (Finance still uses `dataEngine`), real email OTP (portal OTP is still a client-side placeholder).
 
-### Affected Component & Fields
-- **Component:** `src/components/events/EventsAdminView.tsx` (lines 670–900, Create/Edit Event modal).
-- **Fields inspected:**
-  - `Event Title` (`text`, line 705–713)
-  - `Slug` (`text`, line 720–728)
-  - `Domain Scope` (`select`, line 756–767)
-  - `Max Capacity` (`number`, line 774–782)
-  - `Start Date`, `End Date`, `Registration Deadline` (`datetime-local`, lines 792–827)
-  - `Venue`, `Time Display`, `Mode`, `Speaker`, `Overview`, `Long Bio` (lines 831–900)
+---
 
-### Code-Supported Potential Causes to Investigate
-1. **Global `Lenis` Smooth Scroll vs. Modal Scrolling (`src/routes/__root.tsx` + `EventsAdminView.tsx`):**  
-   `RootComponent` initializes `Lenis` globally (`duration: 1.2`, `smoothWheel: true`). The Event Management modal renders inside `<main>` with `<div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">` without `data-lenis-prevent`. Wheel events, scroll locking, or focus/pointer interactions inside tall fixed overlays can conflict with Lenis.
-2. **Controlled Number Coercion on `Max Capacity` (`EventsAdminView.tsx:774-782`):**  
-   `onChange={(e) => setFormMaxCapacity(Number(e.target.value))}` immediately coerces an empty string `""` (when backspacing/clearing the field) to `0`, making clearing and retyping digits awkward or appearing to block input.
-3. **Intentional Role / Edit `disabled` Guards (`EventsAdminView.tsx`):**  
-   - `disabled={isFaculty}` locks **all** form inputs if the signed-in user holds `faculty_coordinator` claims.
-   - `disabled={isFaculty || Boolean(editingEvent)}` locks `Slug` whenever editing an existing event.
-   - `disabled={isFaculty || isTeamLead}` locks `Domain Scope` for Team Leads.
-   *(If a user tests while holding `faculty_coordinator` claims or expects to edit `Slug` on an existing event, inputs will be non-editable.)*
+## 5. Event Management Form UI — Resolved in Code
 
-**Root Cause:** **Not yet established** — requires interactive browser reproduction with DevTools open (checking active `role` claim, computed `disabled` attributes, focus/keyboard events, and Lenis interference).
+**Status:** Fixed in code; confirm in a browser (open Admin → Events → Create, type in every field, scroll the modal, save with Speaker empty, and edit a draft as a `team_lead`).
+
+**Root causes found:**
+1. **Modal trapped & covered by the navbar.** Admin tab content is wrapped in `.animate-fadeIn` (`animation-fill-mode: forwards` keeps a `transform`). A transformed ancestor becomes the containing block for `position: fixed` children and confines their `z-index`, so the "full-screen" modal rendered inside the tab area *beneath* the fixed `z-50` site navbar, which intercepted clicks on the top fields (Title, Slug).
+2. **Lenis wheel hijack.** The overlay lacked `data-lenis-prevent`, so the global Lenis smooth-scroll captured wheel events and the lower fields could not be scrolled into view.
+3. **Max Capacity coercion.** `Number(e.target.value)` turned a cleared field into `0` immediately.
+4. **Saving failed when Speaker was empty** — `speaker: undefined` is rejected by the Firestore SDK.
+5. **Team leads could never save edits** — the form always sends `domainScope`, which `updateEventDraft` rejected as a protected field.
+
+**Fixes:** `src/components/ui/modal-portal.tsx` renders admin overlays at `document.body` (Events, Registrations, Finance ×2, Hiring ×2) with `data-lenis-prevent` and `z-[60]`; capacity/fee inputs are string-backed; `src/lib/firebase/events.ts` strips `undefined` values and ignores an unchanged `domainScope` for team leads. Guarded by `npm run test:migration`.
 
 ---
 
 ## 6. Remaining Work & Roadmap
 
 ### Priority 1 — Critical / Required Before Full Sign-Off
-1. **Diagnose & Fix Event Management Modal Form Input Bug** (`src/components/events/EventsAdminView.tsx` / `src/routes/__root.tsx`).
+1. ~~**Diagnose & Fix Event Management Modal Form Input Bug**~~ — **Fixed in code** (Section 5). Confirm in browser.
 2. **Live Browser E2E Verification of Event Lifecycle & Public Pages:**
    - Create draft -> Edit draft -> Publish -> Verify visibility on `/` and `/events` -> Unpublish -> Verify hidden from public -> Archive -> Delete.
    - Verify `team_lead` domain isolation and `faculty_coordinator` read-only enforcement in the live UI.
-3. **Resolve Pre-existing `tsc --noEmit` Type Errors** (outside recent RBAC/Phase 5–6 edits):
-   - `src/components/silo/SiloPlanYourVisit.tsx`
-   - `src/routes/gallery.tsx` (`noUncheckedIndexedAccess`)
-   - `vite.config.ts` (missing `.d.ts` declaration for `./server/vite-lifecycle-plugin.mjs`).
+3. ~~**Resolve Pre-existing `tsc --noEmit` Type Errors**~~ — **Done.** `tsc --noEmit` is clean (added `server/vite-lifecycle-plugin.d.mts`; fixed `SiloPlanYourVisit.tsx` and `gallery.tsx`).
 4. **Commit & Deploy Working Tree Changes** on `redesign/white-and-blue` after fixes and verification.
 
-### Priority 2 — Payments (Not Implemented / Pending)
-- **Razorpay Integration:** Explicitly **not implemented / pending**. Currently out of scope; event registration in `RegistrationPortal` / `dataEngine` uses static/manual UPI QR + UTR entry without payment gateway verification or webhooks.
-- Future implementation will require server-side order creation and signature verification (e.g., via Cloudflare Worker endpoints + Worker secrets).
+### Priority 2 — Payments (Implemented — needs Test Mode E2E)
+- Set Worker secrets `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, deploy the Worker and `firestore.rules`, add the webhook `https://<worker>/api/payments/webhook` in the Razorpay Dashboard, then run a Test Mode payment end-to-end. Switch to live keys after KYC.
 
-### Priority 3 — Other Pending Work (Legacy `dataEngine` / Appwrite Migration)
-Several modules still read/write via `src/lib/data-engine.ts` (`localStorage` and legacy Appwrite config in `src/lib/appwrite.ts`) instead of Firestore:
-- `src/components/admin/RegistrationsAdminView.tsx` & `RegistrationPortal` (event registrations)
-- `src/components/finance/FinanceSectionView.tsx` (treasury/finance logs & exports)
-- `src/components/faculty/FacultyOversightView.tsx` (currently reads all 7 datasets from `dataEngine` rather than Firestore)
-- `src/components/admin/DatabaseBackupView.tsx` (`systemSettings`, `TopAnnouncementBanner`, hiring toggle/deadline, backup/restore)
-- `src/components/sections/JoinSection.tsx` (membership join flow)
-- **Deferred Feature:** Event poster upload/management + Cloudflare R2 (`POSTERS_BUCKET`), if/when posters are reintroduced.
+### Priority 3 — Legacy `dataEngine` / Appwrite Migration — Done
+All modules now read/write Firestore via `src/lib/firebase/*` (offline `dataEngine` fallback only when Firebase is unconfigured):
+- **Registrations** (`registrations.ts`, Worker-created) — admin reads Firestore; manual status edits are audited.
+- **Finance** (`finance.ts`, new `/finance_transactions` append-only ledger; sheet totals derived from transactions; rules: read Super Admin + Faculty, create/delete Super Admin, no updates). Receipts are stored inline (≈650 KB cap, Firestore 1 MiB doc limit).
+- **System Settings & Banner** (`settings.ts`, `/system_settings/global`) — hiring toggle/deadline, announcement banner (previously read `localStorage` keys nothing wrote, so it never showed).
+- **Backup** (`backup.ts`) — exports all collections; restore covers settings + missing finance transactions only (other collections are server-protected and are reported as skipped).
+- **Dashboard / Faculty Oversight** — read Firestore; team leads no longer request collections the rules deny.
+- **Hiring Portal** — public applications now go to Firestore `/hiring_applications` (previously `localStorage` only, so admins never saw them). Resume upload capped at 600 KB.
+- **Join flow** (`JoinSection.tsx`, currently not rendered by any route) — submits to Firestore; no longer reports failures as success.
+- **Appwrite:** `src/lib/appwrite.ts` deleted; no source imports remain. The `appwrite` / `node-appwrite` npm packages and `scripts/init-appwrite-db.js` / `migrate-to-firestore.mjs --source=appwrite` are kept for one-off data migration; remove with `npm uninstall appwrite node-appwrite` when no longer needed.
+- **Deploy needed:** `npx firebase deploy --only firestore:rules` (new `finance_transactions` rules).
+- **Deferred:** Event posters + Cloudflare R2 (`POSTERS_BUCKET`).
 
 ---
 
@@ -187,6 +182,7 @@ Several modules still read/write via `src/lib/data-engine.ts` (`localStorage` an
 - **Cloudflare Worker Secrets (`wrangler secret put <NAME>`):**
   - `FIREBASE_CLIENT_EMAIL`
   - `FIREBASE_PRIVATE_KEY`
+  - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
 - **Local Admin CLI Scripts Only:**
   - `FIREBASE_SERVICE_ACCOUNT_PATH`
   - `SUPER_ADMIN_BOOTSTRAP_EMAIL`
@@ -251,6 +247,10 @@ npx firebase deploy --only firestore:rules,firestore:indexes
 | `POST /api/events/lifecycle` | `super_admin` | Executes `publish`, `unpublish`, or `archive` transitions with server-side validation and audit logging. |
 | `DELETE /api/events/:eventId` | `super_admin` | Deletes an event via Worker authorization and audit logging. |
 | `POST /api/admin/assign-role` | `super_admin` | Assigns or revokes Firebase Auth custom claims (`role`, `domain`) via Identity Toolkit + syncs `user_roles`. |
+| `POST /api/registrations` | None (public) | Validates registration, reads fee from Firestore, creates Razorpay order for paid events. |
+| `GET /api/registrations/:id` | None (unguessable id) | Registration status for the payer (used while waiting for webhook). |
+| `POST /api/payments/verify` | Razorpay signature | Verifies Checkout signature, captures if needed, confirms registration. |
+| `POST /api/payments/webhook` | `X-Razorpay-Signature` | Backup confirmation / failure marking from Razorpay. |
 
 ---
 

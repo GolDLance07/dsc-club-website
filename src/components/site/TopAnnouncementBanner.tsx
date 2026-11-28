@@ -1,20 +1,17 @@
 import React, { useState, useEffect } from "react";
+import { getSystemSettings, SETTINGS_CHANGED_EVENT } from "@/lib/firebase/settings";
 
 export const TopAnnouncementBanner: React.FC = () => {
   const [headline, setHeadline] = useState<string>("");
   const [enabled, setEnabled] = useState<boolean>(false);
   const [dismissed, setDismissed] = useState<boolean>(false);
 
-  const syncBanner = () => {
+  // Announcement settings live in Firestore /system_settings/global (public read).
+  const syncBanner = async () => {
     try {
-      const storedHeadline = localStorage.getItem("dsc_admin_headline");
-      const storedEnabled = localStorage.getItem("dsc_admin_headline_enabled");
-      if (storedHeadline && storedEnabled === "true") {
-        setHeadline(storedHeadline);
-        setEnabled(true);
-      } else {
-        setEnabled(false);
-      }
+      const settings = await getSystemSettings();
+      setHeadline(settings.announcementHeadline || "");
+      setEnabled(Boolean(settings.showAnnouncement && settings.announcementHeadline));
     } catch {
       setEnabled(false);
     }
@@ -23,17 +20,12 @@ export const TopAnnouncementBanner: React.FC = () => {
   useEffect(() => {
     syncBanner();
 
-    const handleStorageChange = () => {
+    const handleSettingsChange = () => {
       syncBanner();
     };
 
-    window.addEventListener("dsc_headline_updated", handleStorageChange);
-    window.addEventListener("storage", handleStorageChange);
-
-    return () => {
-      window.removeEventListener("dsc_headline_updated", handleStorageChange);
-      window.removeEventListener("storage", handleStorageChange);
-    };
+    window.addEventListener(SETTINGS_CHANGED_EVENT, handleSettingsChange);
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, handleSettingsChange);
   }, []);
 
   if (!enabled || !headline || dismissed) {

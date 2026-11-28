@@ -19,7 +19,9 @@
     "bootstrap:admin": "node scripts/bootstrap-super-admin.mjs",
     "migrate:firestore": "node scripts/migrate-to-firestore.mjs",
     "event:lifecycle": "node scripts/event-lifecycle.mjs",
-    "test:security": "node --test scripts/test-lifecycle-security.mjs"
+    "test:security": "node --test scripts/test-lifecycle-security.mjs",
+    "test:payments": "node --test scripts/test-payments.mjs",
+    "test:migration": "node --test scripts/test-migration.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

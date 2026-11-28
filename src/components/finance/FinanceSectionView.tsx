@@ -1,5 +1,10 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { dataEngine } from "@/lib/data-engine";
+import {
+  getFinanceTransactions,
+  getFinanceSheets,
+  addFinanceTransaction,
+  deleteFinanceTransaction,
+} from "@/lib/firebase/finance";
 import type {
   FinanceSheet,
   FinanceTransaction,
@@ -8,7 +13,6 @@ import type {
   IncomeCategory,
   ExpenseCategory,
   PaymentMode,
-  ClubEvent,
 } from "@/types/models";
 import { generateFinanceReportPdf } from "./FinanceReportPdf";
 import { exportFinanceToExcel } from "./FinanceExcelExport";
@@ -39,6 +43,7 @@ import {
   ArrowDownRight,
   ChevronDown,
 } from "lucide-react";
+import { ModalPortal } from "@/components/ui/modal-portal";
 
 interface FinanceSectionViewProps {
   userRole: RoleType;
@@ -70,14 +75,11 @@ const PAYMENT_MODES: PaymentMode[] = [
   "College Requisition",
 ];
 
-export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
-  userRole,
-  actorEmail,
-}) => {
+export const FinanceSectionView: React.FC<FinanceSectionViewProps> = (props) => {
   // -------------------------------------------------------------
-  // RBAC Guard
+  // RBAC Guard (kept outside the stateful component so hooks are never called conditionally)
   // -------------------------------------------------------------
-  if (userRole === "team_lead" || userRole === "member") {
+  if (props.userRole === "team_lead" || props.userRole === "member") {
     return (
       <div className="p-8 rounded-3xl bg-slate-900/90 border border-rose-500/20 text-center max-w-xl mx-auto my-12">
         <div className="size-12 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto mb-4">
@@ -93,6 +95,10 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
     );
   }
 
+  return <FinanceSectionContent {...props} />;
+};
+
+const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, actorEmail }) => {
   const isSuperAdmin = userRole === "super_admin";
   const isFaculty = userRole === "faculty_coordinator";
 
@@ -100,7 +106,6 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
   // Component State
   // -------------------------------------------------------------
   const [sheets, setSheets] = useState<FinanceSheet[]>([]);
-  const [events, setEvents] = useState<ClubEvent[]>([]);
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [selectedSheetId, setSelectedSheetId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -133,14 +138,11 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const [fetchedSheets, fetchedTxns, fetchedEvents] = await Promise.all([
-        dataEngine.getFinanceSheets(),
-        dataEngine.getFinanceTransactions(),
-        dataEngine.getEvents(),
-      ]);
+      // Transactions are the ledger; sheet totals are derived from them.
+      const fetchedTxns = await getFinanceTransactions();
+      const fetchedSheets = await getFinanceSheets(userRole, fetchedTxns);
       setSheets(fetchedSheets);
       setTransactions(fetchedTxns);
-      setEvents(fetchedEvents);
 
       const firstSheet = fetchedSheets[0];
       if (firstSheet && !formSheetId) {
@@ -306,7 +308,7 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
     }
 
     try {
-      await dataEngine.addFinanceTransaction(
+      await addFinanceTransaction(
         {
           sheetId: targetSheet.id,
           eventId: targetSheet.eventId,
@@ -323,7 +325,7 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
           billFileName: formBillFileName || undefined,
           billFileUrl: formBillDataUrl || undefined,
         },
-        actorEmail
+        { email: actorEmail, role: userRole }
       );
 
       setFeedbackMsg(`Successfully logged ${modalTxnType.toUpperCase()} of ₹${parsedAmount.toLocaleString("en-IN")}`);
@@ -345,7 +347,7 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
     );
     if (!confirmDelete) return;
 
-    await dataEngine.deleteFinanceTransaction(txn.id, actorEmail);
+    await deleteFinanceTransaction(txn.id, { email: actorEmail, role: userRole });
     setFeedbackMsg(`Deleted transaction #${txn.id}`);
     setTimeout(() => setFeedbackMsg(""), 4000);
     await loadData();
@@ -784,7 +786,8 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
       {/* MODAL 1: ADD TRANSACTION (INCOME / EXPENSE) */}
       {/* ========================================================= */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
+        <ModalPortal>
+        <div data-lenis-prevent className="fixed inset-0 z-[60] text-slate-100 font-sans flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
           <div className="bg-slate-900 border border-white/10 rounded-3xl p-6 md:p-8 max-w-lg w-full max-h-[90vh] overflow-y-auto relative text-left shadow-2xl">
             <button
               type="button"
@@ -1037,13 +1040,15 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* ========================================================= */}
       {/* MODAL 2: RECEIPT / BILL VIEWER */}
       {/* ========================================================= */}
       {viewingReceiptTxn && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fadeIn">
+        <ModalPortal>
+        <div data-lenis-prevent className="fixed inset-0 z-[60] text-slate-100 font-sans flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-fadeIn">
           <div className="bg-slate-900 border border-white/10 rounded-3xl p-6 md:p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto relative text-left shadow-2xl">
             <button
               type="button"
@@ -1127,6 +1132,7 @@ export const FinanceSectionView: React.FC<FinanceSectionViewProps> = ({
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

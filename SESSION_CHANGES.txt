@@ -1,0 +1,328 @@
+================================================================================
+ CHANGE LOG — Razorpay payments, bug fixes, and Firestore migration
+ DSC VIT Bhopal Website
+================================================================================
+
+Status: all changes are in the working tree on "main" and are NOT committed.
+Related docs: HANDOFF.md (updated), RAZORPAY_SETUP.txt (new).
+
+Contents
+  1. Summary
+  2. Razorpay payments & event registrations
+  3. Event Management form bug (Priority 1)
+  4. TypeScript errors (Priority 1)
+  5. Firestore migration off dataEngine / Appwrite (Priority 3)
+  6. Bugs found and fixed along the way
+  7. Security rules changes (firestore.rules)
+  8. Tests
+  9. Docs, config & tooling
+ 10. Full file list
+ 11. What still needs a human
+ 12. Known limitations / decisions
+
+
+--------------------------------------------------------------------------------
+ 1. SUMMARY
+--------------------------------------------------------------------------------
+
+  - Razorpay online payments for paid event registrations (server-side order
+    creation, signature verification, payment capture, webhook backup).
+  - Event registrations moved from localStorage to Firestore, created only by
+    the Cloudflare Worker.
+  - Event Management modal "can't type in some fields" bug diagnosed and fixed
+    (plus the same problem in every other admin pop-up).
+  - Full "tsc --noEmit" now passes with zero errors.
+  - Finance, settings, announcement banner, backup, dashboard, faculty
+    oversight, hiring portal, and join form moved to Firestore.
+  - Appwrite client removed from the website.
+  - Two new offline test suites (41 tests, all passing).
+
+
+--------------------------------------------------------------------------------
+ 2. RAZORPAY PAYMENTS & EVENT REGISTRATIONS
+--------------------------------------------------------------------------------
+
+How it works
+  1. Admin sets "Registration Fee (₹)" on an event (0 = free).
+  2. Student submits the form on /register.
+  3. Worker reads the fee from Firestore (browser cannot change the price).
+       - Free event  -> confirmed immediately (waitlisted if full).
+       - Paid event  -> Razorpay order created; registration saved as
+                        "pending_payment".
+  4. Razorpay Checkout opens (UPI / cards / netbanking).
+  5. Worker verifies the signature, fetches the payment from Razorpay,
+     captures it if only "authorized", then confirms the registration.
+  6. Webhook confirms it if the student closed the tab before step 5.
+
+New Worker API routes (worker/index.ts)
+  POST /api/registrations        public; create registration (+ order if paid)
+  GET  /api/registrations/:id    public; status (id is an unguessable token)
+  POST /api/payments/verify      Razorpay checkout signature check + confirm
+  POST /api/payments/webhook     X-Razorpay-Signature check; handles
+                                 payment.captured, order.paid, payment.failed
+
+Behaviour / rules
+  - Confirmation is idempotent: verify + webhook can both arrive; the seat
+    counter (currentRegistrations) is incremented exactly once using an atomic
+    Firestore commit with an updateTime precondition.
+  - Seats are counted only for confirmed registrations.
+  - Paid events refuse new registrations when full.
+  - One active registration per email per event.
+  - A team pays one fee per registration.
+  - Amount and currency are checked against the registration before confirming.
+  - Server-side input validation (email, phone, roll number, team roster).
+
+Worker secrets (set with "npx wrangler secret put <NAME>")
+  RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET
+  The frontend needs no Razorpay variable; the Worker returns the Key ID.
+
+Files
+  NEW  worker/payments.ts               registration + payment logic
+  MOD  worker/index.ts                  routes, Env secrets, PaymentError
+  MOD  worker/firestore.ts              generic getDocument, equality query,
+                                        atomic commit helpers
+  NEW  src/lib/payments/razorpay.ts     browser client + Checkout loader
+  NEW  src/lib/firebase/registrations.ts admin reads / status edits
+  MOD  src/components/registration/RegistrationPortal.tsx
+         - loads published Firestore events (was legacy dataEngine)
+         - manual UPI QR + UTR step replaced by Razorpay Checkout
+         - handles cancel / failure / slow verification (polls status)
+  MOD  src/components/registration/RegistrationReceiptPdf.ts
+         - shows Razorpay payment ID
+  MOD  src/components/admin/RegistrationsAdminView.tsx
+         - reads Firestore; shows Razorpay payment ID/method;
+           "Awaiting Payment" metric and filters; manual edits audited
+  MOD  src/components/events/EventsAdminView.tsx
+         - "Registration Fee (₹)" field; fee shown on event cards
+  MOD  src/components/silo/SiloEventModal.tsx
+         - Register button deep-links to /register/<eventId>
+  MOD  src/lib/shared/event-validation.ts
+         - fee validation (whole rupees, 0–100000) used on publish
+  MOD  src/types/models.ts
+         - registrationFee on events; Razorpay fields on registrations;
+           new statuses "pending" and "pending_payment"
+
+
+--------------------------------------------------------------------------------
+ 3. EVENT MANAGEMENT FORM BUG (PRIORITY 1)
+--------------------------------------------------------------------------------
+
+Root causes found
+  1. Admin tab content is wrapped in ".animate-fadeIn" whose "forwards" fill
+     keeps a CSS transform. That made the "full-screen" modal render inside
+     the tab area and below the fixed site navbar (z-50), which covered and
+     took clicks on the top fields (Title, Slug).
+  2. Global Lenis smooth-scroll captured the mouse wheel, so the lower fields
+     could not be scrolled to.
+  3. Max Capacity used Number(value), so clearing the field became 0 at once.
+  4. Saving failed when Speaker was empty (Firestore rejects undefined).
+  5. Team leads could never save edits (form always sent domainScope, which
+     was rejected as a protected field).
+
+Fixes
+  NEW  src/components/ui/modal-portal.tsx — renders overlays at document.body
+  Applied to 6 admin pop-ups: Events, Registrations, Finance (x2),
+  Hiring (x2) — with data-lenis-prevent and z-[60].
+  Capacity and fee inputs are string-backed.
+  src/lib/firebase/events.ts strips undefined values and ignores an unchanged
+  domainScope for team leads.
+
+
+--------------------------------------------------------------------------------
+ 4. TYPESCRIPT ERRORS (PRIORITY 1)
+--------------------------------------------------------------------------------
+
+  NEW  server/vite-lifecycle-plugin.d.mts   type declaration for vite.config.ts
+  MOD  src/components/silo/SiloPlanYourVisit.tsx   selectedTab typing
+  MOD  src/routes/gallery.tsx                       lightbox photo typing
+  Result: "npx tsc --noEmit" passes with zero errors.
+
+
+--------------------------------------------------------------------------------
+ 5. FIRESTORE MIGRATION OFF dataEngine / APPWRITE (PRIORITY 3)
+--------------------------------------------------------------------------------
+
+Pattern: each module uses Firestore when Firebase is configured; dataEngine
+(localStorage) is kept only as the offline fallback for local development.
+
+New data modules (src/lib/firebase/)
+  activity.ts   client audit logging into /activity_logs
+  settings.ts   /system_settings/global (hiring toggle/deadline, banner)
+  finance.ts    /finance_transactions append-only ledger; sheet totals and
+                treasury summary derived from transactions
+  backup.ts     JSON export of all collections; restore of settings + missing
+                finance transactions (other collections are server-protected
+                and reported as skipped)
+
+Components moved to Firestore
+  - FinanceSectionView.tsx        (also fixed React hooks-order lint error)
+  - DatabaseBackupView.tsx        (settings, banner, backup/restore)
+  - TopAnnouncementBanner.tsx     (reads settings)
+  - HiringAdminView.tsx           (hiring toggle & deadline)
+  - HiringPortal.tsx              (public applications -> Firestore)
+  - AdminDashboardOverview.tsx    (all stats; role-aware loading)
+  - FacultyOversightView.tsx + FacultyComprehensivePdf.ts
+  - JoinSection.tsx               (Firestore; not rendered by any route)
+  - RegistrationsAdminView.tsx    (see section 2)
+
+Appwrite
+  DEL  src/lib/appwrite.ts — no source file imports Appwrite any more.
+  MOD  src/lib/data-engine.ts — Appwrite imports removed; documented as the
+       offline fallback.
+  Kept: "appwrite" / "node-appwrite" npm packages and the one-off scripts
+  (scripts/init-appwrite-db.js, migrate-to-firestore.mjs --source=appwrite).
+  Remove later with: npm uninstall appwrite node-appwrite
+
+Supporting changes
+  MOD  src/lib/firebase/firestore.ts    FINANCE_TRANSACTIONS collection name
+  MOD  src/lib/firebase/recruitment.ts  strips undefined values; keeps resume
+                                        file name; optional fields widened
+
+
+--------------------------------------------------------------------------------
+ 6. BUGS FOUND AND FIXED ALONG THE WAY
+--------------------------------------------------------------------------------
+
+  - Public hiring applications were saved only in the visitor's browser
+    (localStorage), so admins never saw them. Now saved to Firestore.
+  - Hiring applications without a secondary team would fail to save
+    (undefined value). Fixed.
+  - Announcement banner read localStorage keys nothing ever wrote, so it never
+    appeared. Now reads Firestore settings.
+  - Join form showed "success" even when submission failed. Fixed.
+  - Dashboard could blank for team leads (requested data the rules deny).
+    Each section now loads independently.
+  - Registration page used legacy localStorage events, so links from public
+    Firestore events did not match. Now uses Firestore events.
+
+
+--------------------------------------------------------------------------------
+ 7. SECURITY RULES CHANGES (firestore.rules) — must be deployed
+--------------------------------------------------------------------------------
+
+  - /registrations: client "create" now denied (Worker only).
+  - /events: team leads may also edit "registrationFee" on their drafts.
+  - NEW /finance_transactions: read Super Admin + Faculty; create/delete
+    Super Admin (positive amount, valid type); updates disabled.
+
+  Deploy: npx firebase deploy --only firestore:rules
+
+
+--------------------------------------------------------------------------------
+ 8. TESTS
+--------------------------------------------------------------------------------
+
+  NEW  scripts/test-payments.mjs   (npm run test:payments)   20/20 pass
+       Offline; fakes Firestore + Razorpay. Signatures, forged payments,
+       amount mismatch, idempotent verify/webhook, capacity, routing, rules.
+  NEW  scripts/test-migration.mjs  (npm run test:migration)  21/21 pass
+       No Appwrite imports, Firestore modules used, rules, modal portal.
+  Existing npm run test:security: 46 pass, 8 fail — the 8 need
+  serviceAccountKey.json (live Firebase), which is not in this checkout.
+  npm run build and npx wrangler deploy --dry-run both succeed.
+
+
+--------------------------------------------------------------------------------
+ 9. DOCS, CONFIG & TOOLING
+--------------------------------------------------------------------------------
+
+  NEW  RAZORPAY_SETUP.txt     step-by-step Razorpay setup guide
+  NEW  .dev.vars.example      template for local "wrangler dev" secrets
+  NEW  SESSION_CHANGES.txt    this file
+  MOD  HANDOFF.md             payments section, resolved bug, migration status
+  MOD  wrangler.jsonc         comments listing Razorpay secrets
+  MOD  .gitignore             ignores razorpay_keys.txt
+  MOD  .env.example           Appwrite section marked legacy
+  MOD  package.json           scripts: test:payments, test:migration
+  Note: package-lock.json was already out of sync with package.json; use
+  "npm install" (not "npm ci"). The lockfile was left unchanged.
+
+
+--------------------------------------------------------------------------------
+ 10. FULL FILE LIST
+--------------------------------------------------------------------------------
+
+New
+  .dev.vars.example
+  RAZORPAY_SETUP.txt
+  SESSION_CHANGES.txt
+  scripts/test-migration.mjs
+  scripts/test-payments.mjs
+  server/vite-lifecycle-plugin.d.mts
+  src/components/ui/modal-portal.tsx
+  src/lib/firebase/activity.ts
+  src/lib/firebase/backup.ts
+  src/lib/firebase/finance.ts
+  src/lib/firebase/registrations.ts
+  src/lib/firebase/settings.ts
+  src/lib/payments/razorpay.ts
+  worker/payments.ts
+
+Modified
+  .env.example, .gitignore, HANDOFF.md, firestore.rules, package.json,
+  wrangler.jsonc
+  src/components/admin/AdminDashboardOverview.tsx
+  src/components/admin/DatabaseBackupView.tsx
+  src/components/admin/RegistrationsAdminView.tsx
+  src/components/events/EventsAdminView.tsx
+  src/components/faculty/FacultyComprehensivePdf.ts
+  src/components/faculty/FacultyOversightView.tsx
+  src/components/finance/FinanceSectionView.tsx
+  src/components/hiring/HiringAdminView.tsx
+  src/components/hiring/HiringPortal.tsx
+  src/components/registration/RegistrationPortal.tsx
+  src/components/registration/RegistrationReceiptPdf.ts
+  src/components/sections/JoinSection.tsx
+  src/components/silo/SiloEventModal.tsx
+  src/components/silo/SiloPlanYourVisit.tsx
+  src/components/site/TopAnnouncementBanner.tsx
+  src/lib/data-engine.ts
+  src/lib/firebase/events.ts
+  src/lib/firebase/firestore.ts
+  src/lib/firebase/recruitment.ts
+  src/lib/shared/event-validation.ts
+  src/routes/gallery.tsx
+  src/types/models.ts
+  worker/firestore.ts
+  worker/index.ts
+
+Deleted
+  src/lib/appwrite.ts
+
+Not part of the change (git-ignored, do not commit)
+  razorpay_keys.txt
+
+
+--------------------------------------------------------------------------------
+ 11. WHAT STILL NEEDS A HUMAN
+--------------------------------------------------------------------------------
+
+  [ ] Browser check: Admin -> Events -> type in every field, scroll, save with
+      Speaker empty; edit a draft as team_lead; submit a hiring application.
+  [ ] Full lifecycle check in browser (create, edit, publish, unpublish,
+      archive, delete) for super_admin / team_lead / faculty_coordinator.
+  [ ] Set Razorpay Worker secrets and add the webhook (RAZORPAY_SETUP.txt).
+  [ ] Deploy: npx firebase deploy --only firestore:rules
+              npx wrangler deploy
+  [ ] One Test Mode payment end-to-end, then switch to live keys after KYC.
+  [ ] Commit to a new branch (not done yet, by request).
+
+
+--------------------------------------------------------------------------------
+ 12. KNOWN LIMITATIONS / DECISIONS
+--------------------------------------------------------------------------------
+
+  - Refunds are done in the Razorpay Dashboard, not on the website.
+  - Seats are not held while someone pays; two people paying for the last
+    seat at once can overbook by one (flagged in activity logs).
+  - Successful payments are not auto-added to the Finance ledger.
+  - The registration page's email "OTP" is still a client-side placeholder
+    (the code is shown on screen, not emailed).
+  - Files are stored inline in Firestore (1 MiB document limit): resumes
+    capped at 600 KB, finance receipts at ~650 KB. Larger files need storage
+    (e.g. Cloudflare R2, currently deferred).
+  - Backup restore covers settings and finance only; events, registrations,
+    roles and applications are protected by server-side rules.
+  - Webhooks cannot reach localhost; test them against the deployed Worker.
+
+================================================================================

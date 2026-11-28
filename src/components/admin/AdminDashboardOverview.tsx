@@ -1,6 +1,19 @@
 import React, { useState, useEffect } from "react";
+import { getEventsForAdmin } from "@/lib/firebase/events";
+import { getRegistrationsForAdmin } from "@/lib/firebase/registrations";
+import { getRecruitmentApplications } from "@/lib/firebase/recruitment";
+import { getFinanceSummary } from "@/lib/firebase/finance";
+import { getActivityLogs } from "@/lib/firebase/activity";
+import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { dataEngine } from "@/lib/data-engine";
-import type { ClubEvent, RegistrationRecord, ApplicationRecord, ActivityLog, RoleType, LeadDomain } from "@/types/models";
+import type {
+  CentralizedClubEvent,
+  RegistrationRecord,
+  ApplicationRecord,
+  ActivityLog,
+  RoleType,
+  LeadDomain,
+} from "@/types/models";
 import {
   Users,
   Calendar,
@@ -24,7 +37,7 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
   leadDomain,
   onNavigateTab,
 }) => {
-  const [events, setEvents] = useState<ClubEvent[]>([]);
+  const [events, setEvents] = useState<CentralizedClubEvent[]>([]);
   const [registrations, setRegistrations] = useState<RegistrationRecord[]>([]);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
   const [treasury, setTreasury] = useState<{ overallClubReserves: number; totalTreasuryIncome: number; totalTreasuryExpense: number }>({
@@ -36,14 +49,33 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
 
   useEffect(() => {
     const loadOverview = async () => {
+      // Registrations, finance and audit logs are readable only by Super Admin & Faculty (firestore.rules),
+      // so team leads skip them; each source fails independently instead of blanking the dashboard.
+      const canSeeOversight = userRole === "super_admin" || userRole === "faculty_coordinator";
+      const settle = async <T,>(p: Promise<T>, fallback: T): Promise<T> => {
+        try {
+          return await p;
+        } catch (err) {
+          console.warn("[DSC Dashboard] Section failed to load:", err);
+          return fallback;
+        }
+      };
+
       const [evts, regs, apps, summary, logs] = await Promise.all([
-        dataEngine.getEvents(),
-        dataEngine.getRegistrations(),
-        dataEngine.getApplications(userRole === "team_lead" ? leadDomain : undefined),
-        dataEngine.getFinanceSummary(),
-        dataEngine.getActivityLogs(),
+        settle(getEventsForAdmin(userRole, leadDomain), [] as CentralizedClubEvent[]),
+        canSeeOversight ? settle(getRegistrationsForAdmin(), [] as RegistrationRecord[]) : Promise.resolve([]),
+        settle(
+          isFirebaseConfigured()
+            ? getRecruitmentApplications(userRole, leadDomain)
+            : dataEngine.getApplications(userRole === "team_lead" ? leadDomain : undefined),
+          [] as ApplicationRecord[],
+        ),
+        canSeeOversight
+          ? settle(getFinanceSummary(userRole), { overallClubReserves: 0, totalTreasuryIncome: 0, totalTreasuryExpense: 0, sheetsCount: 0, transactionsCount: 0 })
+          : Promise.resolve({ overallClubReserves: 0, totalTreasuryIncome: 0, totalTreasuryExpense: 0 }),
+        canSeeOversight ? settle(getActivityLogs(5), [] as ActivityLog[]) : Promise.resolve([] as ActivityLog[]),
       ]);
-      setEvents(evts);
+      setEvents(evts.filter((e) => e.status !== "archived"));
       setRegistrations(regs);
       setApplications(apps);
       setTreasury(summary);
@@ -210,7 +242,7 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
                 <div>
                   <span className="font-bold text-white text-xs block">{evt.title}</span>
                   <span className="text-[10px] font-mono text-slate-400">
-                    {new Date(evt.eventDate).toLocaleDateString()} • {evt.venue}
+                    {new Date(evt.startDate).toLocaleDateString()} • {evt.venue}
                   </span>
                 </div>
                 <div className="text-right">
@@ -218,7 +250,7 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
                     {evt.currentRegistrations} / {evt.maxCapacity}
                   </span>
                   <span className="text-[9px] text-slate-400">
-                    {evt.isPaidEvent ? `Fee: ₹${evt.registrationFee}` : "Free Event"}
+                    {(evt.registrationFee ?? 0) > 0 ? `Fee: ₹${evt.registrationFee}` : "Free Event"}
                   </span>
                 </div>
               </div>

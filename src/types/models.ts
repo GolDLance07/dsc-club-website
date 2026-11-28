@@ -58,6 +58,7 @@ export interface CentralizedClubEvent {
   registrationDeadline: string; // ISO 8601 deadline (deadline <= startDate)
   isRegistrationOpen?: boolean | undefined;
   externalRegistrationUrl?: string | undefined;
+  registrationFee?: number | undefined; // Whole INR per registration; 0 / absent = free (charged via Razorpay)
   createdBy: {
     uid: string;
     email: string;
@@ -91,8 +92,10 @@ export interface ClubEvent {
 }
 
 export type RegistrationType = "individual" | "team";
-export type PaymentStatus = "free" | "pending_verification" | "paid" | "failed";
-export type RegistrationStatus = "confirmed" | "waitlisted" | "cancelled";
+// "pending" = Razorpay order created, awaiting payment; "pending_verification" = legacy manual UPI/UTR flow.
+export type PaymentStatus = "free" | "pending" | "pending_verification" | "paid" | "failed";
+// "pending_payment" = paid event registration whose Razorpay payment has not been confirmed yet.
+export type RegistrationStatus = "pending_payment" | "confirmed" | "waitlisted" | "cancelled";
 export type ResidenceType = "Hosteller" | "Day Scholar";
 
 export interface TeamMember {
@@ -127,8 +130,14 @@ export interface RegistrationRecord {
   paymentUtr?: string | undefined;
   paymentReceiptUrl?: string | undefined;
   paymentAmount: number;
+  paymentCurrency?: string | undefined;
+  razorpayOrderId?: string | undefined;
+  razorpayPaymentId?: string | undefined;
+  paymentMethod?: string | undefined;
+  paidAt?: string | undefined;
   registrationStatus: RegistrationStatus;
   registeredAt: string;
+  confirmedAt?: string | undefined;
 }
 
 // ==========================================

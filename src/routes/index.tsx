@@ -4,6 +4,7 @@ import { Navbar } from "@/components/sections/Navbar";
 import { SiloHero } from "@/components/silo/SiloHero";
 import { SiloOurStory } from "@/components/silo/SiloOurStory";
 import { SiloDomains } from "@/components/silo/SiloDomains";
+import { SiloVectorPlayground } from "@/components/silo/SiloVectorPlayground";
 import { SiloThisWeek } from "@/components/silo/SiloThisWeek";
 import { SiloUpcomingEvents } from "@/components/silo/SiloUpcomingEvents";
 import { SiloPlanYourVisit } from "@/components/silo/SiloPlanYourVisit";
@@ -67,6 +68,9 @@ function Index() {
 
         {/* 02 // Sub-Domains Division (ML, Data Eng, Interactive Dev, Analytics) */}
         <SiloDomains />
+
+        {/* 02B // Interactive Vector Space Playground */}
+        <SiloVectorPlayground />
 
         {/* 03 // This Week Section (Featured Published Events) */}
         <SiloThisWeek

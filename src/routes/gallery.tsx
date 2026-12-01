@@ -4,11 +4,7 @@ import { isSupabaseConfigured, fetchSupabaseGalleryItems } from "@/lib/supabase"
 import { useReducedMotion } from "motion/react";
 import { Navbar } from "@/components/sections/Navbar";
 import { FooterSection } from "@/components/sections/FooterSection";
-import { X, ZoomIn, Camera } from "lucide-react";
-import hackathonImg from "@/assets/event-hackathon.jpg";
-import workshopImg from "@/assets/event-workshop.jpg";
-import talkImg from "@/assets/event-talk.jpg";
-import teamImg from "@/assets/event-team.jpg";
+import { X, ZoomIn, Camera, RefreshCw } from "lucide-react";
 import { SpinGallery } from "@/components/gallery/SpinGallery";
 import { SectionLabel } from "@/components/site/Editorial";
 import { ScrollAway } from "@/components/site/scroll";
@@ -31,59 +27,16 @@ export const Route = createFileRoute("/gallery")({
   component: Gallery,
 });
 
-const photos = [
-  {
-    img: hackathonImg,
-    tag: "DataHacks '25 Main Stage",
-    category: "HACKATHON",
-    span: "col-span-1 md:col-span-2 md:row-span-2",
-  },
-  {
-    img: workshopImg,
-    tag: "PyTorch Deep Learning Lab",
-    category: "BOOTCAMP",
-    span: "col-span-1 md:col-span-1 md:row-span-1",
-  },
-  {
-    img: talkImg,
-    tag: "AI Platforms Keynote",
-    category: "TECH TALK",
-    span: "col-span-1 md:col-span-1 md:row-span-1",
-  },
-  {
-    img: teamImg,
-    tag: "Core Developer Sprint",
-    category: "TEAM",
-    span: "col-span-1 md:col-span-2 md:row-span-1",
-  },
-  {
-    img: workshopImg,
-    tag: "Neural Networks Setup",
-    category: "LAB SESSION",
-    span: "col-span-1 md:col-span-1 md:row-span-2",
-  },
-  {
-    img: talkImg,
-    tag: "Industry Telemetry Meetup",
-    category: "COMMUNITY",
-    span: "col-span-1 md:col-span-1 md:row-span-1",
-  },
-  {
-    img: hackathonImg,
-    tag: "Campus Datathon Sprint",
-    category: "HACKATHON",
-    span: "col-span-1 md:col-span-1 md:row-span-1",
-  },
-  {
-    img: teamImg,
-    tag: "Onboarding Keynote Celebration",
-    category: "ANNUAL REVEAL",
-    span: "col-span-1 md:col-span-1 md:row-span-1",
-  },
-];
+interface GalleryPhoto {
+  img: string;
+  tag: string;
+  category: string;
+  span: string;
+}
 
 function Gallery() {
-  const [livePhotos, setLivePhotos] = useState(photos);
+  const [livePhotos, setLivePhotos] = useState<GalleryPhoto[]>([]);
+  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured());
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
   const lightboxPhoto = activePhoto !== null ? livePhotos[activePhoto] : undefined;
   const reduce = useReducedMotion();
@@ -91,21 +44,23 @@ function Gallery() {
   useDialogBehavior(Boolean(lightboxPhoto), lightboxRef, { onClose: () => setActivePhoto(null) });
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured()) {
+      setLoading(false);
+      return;
+    }
     fetchSupabaseGalleryItems(true)
       .then((items) => {
-        if (items.length > 0) {
-          setLivePhotos(
-            items.map((item) => ({
-              img: item.imageUrl,
-              tag: item.title,
-              category: item.category,
-              span: item.span || "col-span-1 md:col-span-1 md:row-span-1",
-            }))
-          );
-        }
+        setLivePhotos(
+          items.map((item) => ({
+            img: item.imageUrl,
+            tag: item.title,
+            category: item.category,
+            span: item.span || "col-span-1 md:col-span-1 md:row-span-1",
+          }))
+        );
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -135,7 +90,22 @@ function Gallery() {
         </header>
 
         {/* Spinning 3D gallery (scroll / drag); grid fallback under reduced motion */}
-        {!reduce ? (
+        {loading ? (
+          <div className="flex items-center justify-center py-24 gap-3 text-xs font-mono text-slate-500">
+            <RefreshCw className="size-4 animate-spin text-wb-blue" />
+            <span>Loading event gallery from database...</span>
+          </div>
+        ) : livePhotos.length === 0 ? (
+          <div className="px-4 sm:px-8 pb-20 max-w-7xl mx-auto">
+            <div className="rounded-3xl border border-slate-200 bg-slate-50/70 p-16 text-center">
+              <Camera className="size-10 text-wb-blue mx-auto mb-3 opacity-70" />
+              <h2 className="text-xl font-bold text-slate-900">No event photos uploaded yet</h2>
+              <p className="text-xs font-mono text-slate-600 mt-2">
+                Photos uploaded by the club in Admin → Event Photos will appear here.
+              </p>
+            </div>
+          </div>
+        ) : !reduce ? (
           <SpinGallery photos={livePhotos} onOpen={(i) => setActivePhoto(i)} />
         ) : (
         <div className="px-4 sm:px-8 pb-20 max-w-7xl mx-auto">

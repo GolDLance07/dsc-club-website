@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
-import { Search, Users, ArrowRight, RefreshCw } from "lucide-react";
+import { Search, Users, ArrowRight, RefreshCw, Linkedin, Github } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import {
   isSupabaseConfigured,
@@ -11,6 +11,10 @@ export interface TeamMember {
   name: string;
   role: string;
   avatarUrl?: string | undefined;
+  bio?: string | undefined;
+  linkedinUrl?: string | undefined;
+  githubUrl?: string | undefined;
+  regNumber?: string | undefined;
   group:
     | "Panel"
     | "HR Team"
@@ -189,6 +193,10 @@ export const TeamSection: React.FC = () => {
           name: m.fullName,
           role: m.title || m.position,
           ...(m.avatarUrl ? { avatarUrl: m.avatarUrl } : {}),
+          ...(m.bio ? { bio: m.bio } : {}),
+          ...(m.linkedinUrl ? { linkedinUrl: m.linkedinUrl } : {}),
+          ...(m.githubUrl ? { githubUrl: m.githubUrl } : {}),
+          ...(m.regNumber ? { regNumber: m.regNumber } : {}),
           group: m.teamName as TeamMember["group"],
         }));
         setLiveMembers(mapped);
@@ -300,52 +308,94 @@ export const TeamSection: React.FC = () => {
           <span>Loading club roster from database...</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {filteredMembers.map((m) => (
-            <div
-              key={`${m.group}-${m.name}-${m.role}`}
-              className="group relative rounded-3xl border border-slate-200 bg-white p-5 flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_10px_30px_rgba(0,82,204,0.08)] hover:-translate-y-1 transition-all duration-300 ease-out"
-            >
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-[10px] font-mono uppercase tracking-widest text-[#0052cc] font-bold bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-200">
-                  {m.group.replace(" Team", "")}
-                </span>
-                <span className="size-2 rounded-full bg-blue-500/60 group-hover:bg-[#0052cc] transition-all" />
-              </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          {filteredMembers.map((m) => {
+            const initials = m.name
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0]?.toUpperCase() || "")
+              .join("");
 
-              {/* Avatar & Ident */}
-              <div className="flex items-center gap-4 my-2">
-                <div className="size-14 rounded-2xl border border-slate-200 p-0.5 bg-blue-50 overflow-hidden group-hover:border-blue-400 group-hover:scale-105 transition-all duration-300 shrink-0">
-                  <img
-                    src={
-                      m.avatarUrl ||
-                      `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=eff6ff&color=0052cc&bold=true&font-size=0.4`
-                    }
-                    alt={m.name}
-                    className="w-full h-full object-cover rounded-xl"
-                  />
+            return (
+              <div
+                key={`${m.group}-${m.name}-${m.role}`}
+                className="group relative rounded-3xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_14px_38px_rgba(0,82,204,0.10)] hover:-translate-y-1 transition-all duration-300 ease-out"
+              >
+                {/* Large Portrait Photo Area */}
+                <div className="relative h-60 w-full bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 border-b border-slate-100 overflow-hidden flex items-center justify-center">
+                  {m.avatarUrl ? (
+                    <img
+                      src={m.avatarUrl}
+                      alt={m.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-2 select-none">
+                      <div className="size-20 rounded-2xl bg-white border border-blue-200 shadow-sm flex items-center justify-center font-display text-2xl font-black text-[#0052cc] tracking-tight">
+                        {initials || "DSC"}
+                      </div>
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400">
+                        Photo Pending
+                      </span>
+                    </div>
+                  )}
+
+                  <span className="absolute top-3.5 left-3.5 text-[10px] font-mono uppercase tracking-widest text-[#0052cc] font-bold bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-full border border-blue-200 shadow-xs">
+                    {m.group.replace(" Team", "")}
+                  </span>
                 </div>
 
-                <div className="min-w-0">
-                  <h3 className="text-base font-bold text-slate-900 group-hover:text-[#0052cc] transition-colors truncate">
-                    {m.name}
-                  </h3>
-                  <p className="text-xs font-mono text-[#0052cc] font-semibold mt-0.5 truncate">
-                    {m.role}
-                  </p>
+                {/* Member Details */}
+                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 group-hover:text-[#0052cc] transition-colors truncate">
+                      {m.name}
+                    </h3>
+                    <p className="text-xs font-mono text-[#0052cc] font-bold uppercase tracking-wider mt-0.5 truncate">
+                      {m.role}
+                    </p>
+                    {m.bio && (
+                      <p className="text-xs text-slate-600 mt-2.5 line-clamp-2 leading-relaxed">
+                        {m.bio}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                    <span>{m.regNumber || "VIT BHOPAL"}</span>
+                    <div className="flex items-center gap-2">
+                      {m.linkedinUrl && (
+                        <a
+                          href={m.linkedinUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`${m.name} LinkedIn`}
+                          className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-blue-50 hover:text-[#0052cc] transition-colors"
+                        >
+                          <Linkedin className="size-3.5" />
+                        </a>
+                      )}
+                      {m.githubUrl && (
+                        <a
+                          href={m.githubUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`${m.name} GitHub`}
+                          className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 transition-colors"
+                        >
+                          <Github className="size-3.5" />
+                        </a>
+                      )}
+                      {!m.linkedinUrl && !m.githubUrl && (
+                        <span className="text-blue-600 font-semibold">ACTIVE</span>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono text-slate-400">
-              <span>VIT BHOPAL</span>
-              <span className="text-blue-600 font-semibold">
-                ACTIVE
-              </span>
-            </div>
-          </div>
-        ))}
+            );
+          })}
         </div>
       )}
 

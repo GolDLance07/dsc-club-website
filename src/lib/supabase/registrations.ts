@@ -113,7 +113,10 @@ export async function submitSupabaseRegistration(input: {
     throw new Error("Maximum registration capacity has been reached for this event.");
   }
 
-  const isPaid = Number(evt.registration_fee || input.paymentAmount) > 0;
+  const participantCount =
+    input.regType === "team" ? Math.max(2, Number(input.teamSize) || 2) : 1;
+  const totalFee = Number(evt.registration_fee || 0) * participantCount;
+  const isPaid = totalFee > 0;
   if (isPaid && !input.paymentUtr?.trim() && !input.paymentReceiptUrl) {
     throw new Error("Please enter the UPI Transaction ID / UTR or attach your payment screenshot.");
   }
@@ -143,7 +146,7 @@ export async function submitSupabaseRegistration(input: {
     payment_status: isPaid ? "pending_verification" : "free",
     payment_utr: input.paymentUtr?.trim() || null,
     payment_receipt_url: input.paymentReceiptUrl || null,
-    payment_amount: Number(evt.registration_fee || 0),
+    payment_amount: totalFee,
     payment_currency: "INR",
     payment_method: isPaid ? "UPI" : "Free",
     registration_status: isPaid ? "pending_payment" : "confirmed",

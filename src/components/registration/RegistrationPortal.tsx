@@ -85,9 +85,9 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
   const [department, setDepartment] = useState("SCSE");
   const [residenceType, setResidenceType] = useState<ResidenceType>("Hosteller");
 
-  // Team State
+  // Team / Participant Count State (1 = solo, 2+ = group)
   const [teamName, setTeamName] = useState("");
-  const [teamSize, setTeamSize] = useState<number>(3);
+  const [teamSize, setTeamSize] = useState<number>(1);
   const [teammates, setTeammates] = useState<TeamMember[]>([
     {
       fullName: "",
@@ -255,6 +255,8 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
   };
 
   const activeFee = feeOf(activeEvent);
+  const participantCount = regType === "team" ? Math.max(2, teamSize) : 1;
+  const totalPayable = activeFee * participantCount;
   const isPaidEvent = activeFee > 0;
 
   // Warm up the Razorpay Checkout script for paid events so the modal opens instantly.
@@ -356,7 +358,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
           teamName: regType === "team" ? teamName.trim() : undefined,
           teamSize: regType === "team" ? teamSize : 1,
           teamMembers: regType === "team" ? teammates : undefined,
-          paymentAmount: activeFee,
+          paymentAmount: totalPayable,
           paymentUtr: paymentUtr.trim() || undefined,
           paymentReceiptUrl: paymentReceiptUrl || undefined,
         });
@@ -782,86 +784,59 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
           </div>
         )}
 
-        {/* Step 1: Mode Switcher */}
+        {/* Step 1: Total Participants to Register */}
         <div className="mb-8">
-          <label className="text-xs font-mono uppercase tracking-widest text-slate-500 block mb-3 font-semibold">
-            1. REGISTRATION FORMAT
+          <label
+            htmlFor="reg-participant-count"
+            className="text-xs font-mono uppercase tracking-widest text-slate-500 block mb-3 font-semibold"
+          >
+            1. TOTAL MEMBERS TO REGISTER
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <button
-              type="button"
-              onClick={() => setRegType("individual")}
-              className={`p-4 rounded-2xl border text-left flex items-start gap-3 transition-all cursor-pointer ${
-                regType === "individual"
-                  ? "bg-blue-50 border-blue-500 shadow-sm"
-                  : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50"
-              }`}
-            >
-              <User
-                className={`size-5 mt-0.5 ${regType === "individual" ? "text-[#0052cc]" : "text-slate-400"}`}
-              />
-              <div>
-                <span className="font-bold text-sm text-slate-900 block">Individual Entry</span>
-                <span className="text-xs text-slate-500 leading-tight">
-                  Single seat registration for workshops, talks, or solo attendees.
-                </span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setRegType("team")}
-              className={`p-4 rounded-2xl border text-left flex items-start gap-3 transition-all cursor-pointer ${
-                regType === "team"
-                  ? "bg-blue-50 border-blue-500 shadow-sm"
-                  : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50"
-              }`}
-            >
-              <Users
-                className={`size-5 mt-0.5 ${regType === "team" ? "text-[#0052cc]" : "text-slate-400"}`}
-              />
-              <div>
-                <span className="font-bold text-sm text-slate-900 block">Team Entry (Hackathons / Group)</span>
-                <span className="text-xs text-slate-500 leading-tight">
-                  Group registration for multi-member hackathons and team competitions.
-                </span>
-              </div>
-            </button>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            {[1, 2, 3, 4, 5].map((count) => {
+              const selected = (regType === "individual" ? 1 : teamSize) === count;
+              return (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() => {
+                    setTeamSize(count);
+                    setRegType(count === 1 ? "individual" : "team");
+                  }}
+                  className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    selected
+                      ? "bg-blue-50 border-blue-500 shadow-sm"
+                      : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className={`font-display text-lg font-black block ${selected ? "text-[#0052cc]" : "text-slate-900"}`}>
+                    {count} {count === 1 ? "Person" : "People"}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-500">
+                    {isPaidEvent ? `₹${activeFee * count} total` : "Free"}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Team Configuration (if team selected) */}
+        {/* Team Name (when registering 2+ members) */}
         {regType === "team" && (
           <div className="mb-8 p-5 rounded-2xl bg-blue-50/50 border border-blue-200 shadow-xs">
-            <h3 className="text-sm font-display font-bold text-blue-900 mb-4 flex items-center gap-2">
-              <Users className="size-4 text-[#0052cc]" /> Team Details
+            <h3 className="text-sm font-display font-bold text-blue-900 mb-3 flex items-center gap-2">
+              <Users className="size-4 text-[#0052cc]" /> Group / Team Name ({teamSize} Members)
             </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs text-slate-700 block mb-1.5 font-medium">Team Name *</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Matrix Inverters"
-                  value={teamName}
-                  onChange={(e) => setTeamName(e.target.value)}
-                  className="w-full bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-xs transition-all"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="text-xs text-slate-700 block mb-1.5 font-medium">Total Team Size *</label>
-                <select
-                  value={teamSize}
-                  onChange={(e) => setTeamSize(Number(e.target.value))}
-                  className="w-full bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-xs transition-all"
-                >
-                  <option value={2}>2 Members (Leader + 1 Teammate)</option>
-                  <option value={3}>3 Members (Leader + 2 Teammates)</option>
-                  <option value={4}>4 Members (Leader + 3 Teammates)</option>
-                  <option value={5}>5 Members (Leader + 4 Teammates)</option>
-                </select>
-              </div>
+            <div>
+              <label className="text-xs text-slate-700 block mb-1.5 font-medium">Team / Group Name *</label>
+              <input
+                type="text"
+                placeholder="e.g. Matrix Inverters"
+                value={teamName}
+                onChange={(e) => setTeamName(e.target.value)}
+                className="w-full bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-xs transition-all"
+                required
+              />
             </div>
           </div>
         )}
@@ -1151,13 +1126,18 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
         {isPaidEvent && (
           <div className="mb-8 p-6 rounded-3xl bg-slate-50 border border-slate-200 shadow-sm">
             <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#0052cc] mb-3 font-bold">
-              <CreditCard className="size-4" /> REGISTRATION PAYMENT (₹{activeFee})
+              <CreditCard className="size-4" /> REGISTRATION PAYMENT (₹{activeFee} × {participantCount} = ₹{totalPayable})
             </div>
             {isSupabaseConfigured() ? (
               <div className="space-y-4">
                 <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold text-slate-700">TOTAL AMOUNT PAYABLE</span>
-                  <span className="text-xl font-black text-[#0052cc]">₹{activeFee}</span>
+                  <div>
+                    <span className="text-xs font-mono font-bold text-slate-700 block">TOTAL AMOUNT PAYABLE</span>
+                    <span className="text-[11px] font-mono text-slate-500">
+                      {participantCount} {participantCount === 1 ? "participant" : "participants"} × ₹{activeFee}
+                    </span>
+                  </div>
+                  <span className="text-xl font-black text-[#0052cc]">₹{totalPayable}</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1238,7 +1218,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
               <span>Sold Out</span>
             ) : isPaidEvent ? (
               <>
-                <span>Proceed to Pay ₹{activeFee}</span>
+                <span>Proceed to Pay ₹{totalPayable}</span>
                 <ArrowRight className="size-4" />
               </>
             ) : isCapacityFull ? (

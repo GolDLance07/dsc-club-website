@@ -92,6 +92,17 @@ export const SiloEventModal: React.FC<SiloEventModalProps> = ({ event, onClose }
           </button>
         </div>
 
+        {/* Event Poster (if uploaded) */}
+        {event.posterUrl && (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-2 flex items-center justify-center overflow-hidden">
+            <img
+              src={event.posterUrl}
+              alt={`${event.title} poster`}
+              className="w-full max-h-80 object-contain rounded-xl"
+            />
+          </div>
+        )}
+
         {/* Header Content */}
         <div className="space-y-2">
           <h2

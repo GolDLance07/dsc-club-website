@@ -113,6 +113,7 @@ CREATE TABLE IF NOT EXISTS public.events (
   registration_deadline TIMESTAMPTZ NOT NULL,
   is_registration_open BOOLEAN NOT NULL DEFAULT true,
   external_registration_url TEXT,
+  poster_url TEXT,
   registration_fee INT NOT NULL DEFAULT 0 CHECK (registration_fee >= 0),
   created_by_email TEXT NOT NULL,
   created_by_name TEXT NOT NULL DEFAULT '',
@@ -475,11 +476,19 @@ CREATE POLICY "finance_super_admin_insert" ON public.finance_transactions
 CREATE POLICY "finance_super_admin_delete" ON public.finance_transactions
   FOR DELETE USING (public.is_super_admin());
 
--- GALLERY_ITEMS
+-- GALLERY_ITEMS (Panel super_admin + Photography Team Lead can manage)
 CREATE POLICY "gallery_public_read" ON public.gallery_items
-  FOR SELECT USING (is_active = true OR public.is_super_admin() OR public.is_faculty());
+  FOR SELECT USING (is_active = true OR public.is_super_admin() OR public.is_faculty() OR public.is_team_lead());
 CREATE POLICY "gallery_super_admin_all" ON public.gallery_items
   FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+CREATE POLICY "gallery_photography_lead_all" ON public.gallery_items
+  FOR ALL USING (
+    public.is_team_lead()
+    AND public.current_user_team_id() = (SELECT id FROM public.teams WHERE slug = 'photography-team' LIMIT 1)
+  ) WITH CHECK (
+    public.is_team_lead()
+    AND public.current_user_team_id() = (SELECT id FROM public.teams WHERE slug = 'photography-team' LIMIT 1)
+  );
 
 -- SYSTEM_SETTINGS
 CREATE POLICY "settings_public_read" ON public.system_settings

@@ -122,6 +122,7 @@ export interface CentralizedClubEvent {
   registrationDeadline: string; // ISO 8601 deadline (deadline <= startDate)
   isRegistrationOpen?: boolean | undefined;
   externalRegistrationUrl?: string | undefined;
+  posterUrl?: string | undefined;
   registrationFee?: number | undefined; // Whole INR per registration; 0 / absent = free (charged via Razorpay)
   createdBy: {
     uid: string;

@@ -23,6 +23,7 @@ interface SupabaseEventRow {
   registration_deadline: string;
   is_registration_open: boolean;
   external_registration_url: string | null;
+  poster_url: string | null;
   registration_fee: number;
   created_by_email: string;
   created_by_name: string;
@@ -55,6 +56,7 @@ function mapEventRow(row: SupabaseEventRow): CentralizedClubEvent {
     registrationDeadline: row.registration_deadline,
     isRegistrationOpen: row.is_registration_open,
     externalRegistrationUrl: row.external_registration_url ?? undefined,
+    posterUrl: row.poster_url ?? undefined,
     registrationFee: row.registration_fee,
     createdBy: {
       uid: row.created_by_email,
@@ -140,6 +142,7 @@ export async function createSupabaseEventDraft(
     registration_deadline: input.registrationDeadline,
     is_registration_open: input.isRegistrationOpen !== false,
     external_registration_url: input.externalRegistrationUrl?.trim() || null,
+    poster_url: input.posterUrl || null,
     registration_fee: input.registrationFee ?? 0,
     created_by_email: input.createdBy.email,
     created_by_name: input.createdBy.name || input.createdBy.email,
@@ -187,6 +190,9 @@ export async function updateSupabaseEventDraft(
   }
   if (updates.externalRegistrationUrl !== undefined) {
     payload["external_registration_url"] = updates.externalRegistrationUrl || null;
+  }
+  if (updates.posterUrl !== undefined) {
+    payload["poster_url"] = updates.posterUrl || null;
   }
   if (updates.registrationFee !== undefined) {
     payload["registration_fee"] = updates.registrationFee;

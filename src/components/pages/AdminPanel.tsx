@@ -275,6 +275,8 @@ export const AdminPanel: React.FC = () => {
   const isSuperAdmin = role === "super_admin";
   const isFaculty = role === "faculty_coordinator";
   const isTeamLead = role === "team_lead";
+  const isPhotographyLead =
+    isTeamLead && String(leadDomain).toLowerCase().includes("photography");
   const currentUserEmail = user.email || "";
 
   const navItems: Array<{
@@ -321,7 +323,7 @@ export const AdminPanel: React.FC = () => {
       id: "gallery",
       label: "Event Photos",
       icon: <Camera className="size-4" />,
-      visible: isSuperAdmin || isFaculty,
+      visible: isSuperAdmin || isFaculty || isPhotographyLead,
     },
     {
       id: "profile",
@@ -558,8 +560,8 @@ export const AdminPanel: React.FC = () => {
           />
         )}
 
-        {activeTab === "gallery" && (isSuperAdmin || isFaculty) && (
-          <GalleryAdminView userRole={role} />
+        {activeTab === "gallery" && (isSuperAdmin || isFaculty || isPhotographyLead) && (
+          <GalleryAdminView userRole={role} leadDomain={leadDomain} />
         )}
 
         {activeTab === "profile" && (

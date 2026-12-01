@@ -12,10 +12,14 @@ import { Camera, Plus, Trash2, RefreshCw, CheckCircle2, AlertCircle } from "luci
 
 interface GalleryAdminViewProps {
   userRole: RoleType;
+  leadDomain?: string;
 }
 
-export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole }) => {
+export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole, leadDomain = "" }) => {
   const isSuperAdmin = userRole === "super_admin";
+  const isPhotographyLead =
+    userRole === "team_lead" && String(leadDomain).toLowerCase().includes("photography");
+  const canManagePhotos = isSuperAdmin || isPhotographyLead;
   const supabaseEnabled = isSupabaseConfigured();
 
   const [items, setItems] = useState<GalleryItemRecord[]>([]);
@@ -76,7 +80,7 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole }) 
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isSuperAdmin) return;
+    if (!canManagePhotos) return;
     setErrorMsg("");
     setSuccessMsg("");
 
@@ -107,7 +111,7 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole }) 
   };
 
   const handleDelete = async (item: GalleryItemRecord) => {
-    if (!isSuperAdmin) return;
+    if (!canManagePhotos) return;
     if (!confirm(`Remove "${item.title}" from website Gallery?`)) return;
     try {
       await deleteSupabaseGalleryItem(item.id);
@@ -147,7 +151,7 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole }) 
         </div>
       )}
 
-      {isSuperAdmin && (
+      {canManagePhotos && (
         <form onSubmit={handleSave} className="p-6 rounded-2xl bg-slate-900/80 border border-white/10 space-y-4">
           <h4 className="text-xs font-mono uppercase tracking-widest text-cyan-400 flex items-center gap-2">
             <Plus className="size-4" /> Upload Event Photo to Website
@@ -226,17 +230,19 @@ export const GalleryAdminView: React.FC<GalleryAdminViewProps> = ({ userRole }) 
               key={item.id}
               className="rounded-2xl border border-white/10 bg-slate-950/80 overflow-hidden flex flex-col justify-between"
             >
-              <img
-                src={item.imageUrl}
-                alt={item.title}
-                className="w-full h-44 object-cover"
-              />
+              <div className="bg-slate-50 border-b border-slate-100 flex items-center justify-center p-2">
+                <img
+                  src={item.imageUrl}
+                  alt={item.title}
+                  className="w-full max-h-60 object-contain rounded-lg"
+                />
+              </div>
               <div className="p-3.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <span className="text-[10px] font-mono text-cyan-400 block">{item.category}</span>
                   <h4 className="text-xs font-bold text-white truncate">{item.title}</h4>
                 </div>
-                {isSuperAdmin && (
+                {canManagePhotos && (
                   <button
                     type="button"
                     onClick={() => handleDelete(item)}

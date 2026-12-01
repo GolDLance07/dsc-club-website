@@ -322,13 +322,13 @@ export const TeamSection: React.FC = () => {
                 key={`${m.group}-${m.name}-${m.role}`}
                 className="group relative rounded-3xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_14px_38px_rgba(0,82,204,0.10)] hover:-translate-y-1 transition-all duration-300 ease-out"
               >
-                {/* Large Portrait Photo Area */}
-                <div className="relative h-60 w-full bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 border-b border-slate-100 overflow-hidden flex items-center justify-center">
+                {/* Large Portrait Photo Area (object-contain so full photo is visible on mobile without cropping) */}
+                <div className="relative h-64 sm:h-60 w-full bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 border-b border-slate-100 overflow-hidden flex items-center justify-center p-2">
                   {m.avatarUrl ? (
                     <img
                       src={m.avatarUrl}
                       alt={m.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-contain rounded-2xl group-hover:scale-[1.03] transition-transform duration-500"
                     />
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-2 select-none">

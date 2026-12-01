@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import imageCompression from "browser-image-compression";
 import type { CentralizedClubEvent, EventStatus, EventTag, LeadDomain, RoleType } from "@/types/models";
 import {
   getEventsForAdmin,
@@ -137,6 +138,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
   const [formRegistrationFee, setFormRegistrationFee] = useState<string>("0");
   const [formDescription, setFormDescription] = useState<string>("");
   const [formLongBio, setFormLongBio] = useState<string>("");
+  const [formPosterUrl, setFormPosterUrl] = useState<string>("");
 
   const isSuperAdmin = userRole === "super_admin";
   const isFaculty = userRole === "faculty_coordinator";
@@ -261,6 +263,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setFormRegistrationFee("0");
     setFormDescription("");
     setFormLongBio("");
+    setFormPosterUrl("");
     setIsModalOpen(true);
   };
 
@@ -285,6 +288,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setFormRegistrationFee(String(event.registrationFee ?? 0));
     setFormDescription(event.description || "");
     setFormLongBio(event.longBio || "");
+    setFormPosterUrl(event.posterUrl || "");
     setIsModalOpen(true);
   };
 
@@ -342,6 +346,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
       registrationFee,
       description: formDescription.trim(),
       longBio: formLongBio.trim(),
+      posterUrl: formPosterUrl || undefined,
       isRegistrationOpen: true,
     };
 
@@ -1263,6 +1268,53 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                       onChange={(e) => setFormLongBio(e.target.value)}
                       className={`${INPUT_CLS} resize-y min-h-[7rem]`}
                     />
+                  </div>
+
+                  <div>
+                    <label htmlFor="evt-poster" className={LABEL_CLS}>
+                      Event Poster (Optional — shown on event details &amp; website)
+                    </label>
+                    <input
+                      id="evt-poster"
+                      type="file"
+                      accept="image/*"
+                      disabled={isFaculty}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const compressed = await imageCompression(file, {
+                            maxSizeMB: 0.3,
+                            maxWidthOrHeight: 1400,
+                            useWebWorker: true,
+                          });
+                          const reader = new FileReader();
+                          reader.onload = () => setFormPosterUrl(reader.result as string);
+                          reader.readAsDataURL(compressed);
+                        } catch {
+                          setActionError("Could not process poster image.");
+                        }
+                      }}
+                      className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-[#0052cc] hover:file:bg-blue-100 cursor-pointer"
+                    />
+                    {formPosterUrl && (
+                      <div className="mt-3 relative inline-block rounded-xl border border-slate-200 bg-slate-50 p-2">
+                        <img
+                          src={formPosterUrl}
+                          alt="Event poster preview"
+                          className="max-h-48 w-auto object-contain rounded-lg"
+                        />
+                        {!isFaculty && (
+                          <button
+                            type="button"
+                            onClick={() => setFormPosterUrl("")}
+                            className="mt-2 text-[11px] font-mono text-rose-600 hover:underline block cursor-pointer"
+                          >
+                            Remove poster
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </fieldset>
 

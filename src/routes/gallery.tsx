@@ -121,8 +121,8 @@ function Gallery() {
             >
               <img
                 src={item.img}
-                alt=""
-                className="w-full h-full object-cover filter brightness-95 group-hover:scale-105 transition-transform duration-700 ease-out"
+                alt={item.tag}
+                className="w-full h-full object-contain bg-slate-100 group-hover:scale-[1.03] transition-transform duration-700 ease-out"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/20 to-transparent opacity-75 group-hover:opacity-90 transition-opacity" />
 

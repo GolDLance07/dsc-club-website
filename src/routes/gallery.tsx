@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { isSupabaseConfigured, fetchSupabaseGalleryItems } from "@/lib/supabase";
 import { useReducedMotion } from "motion/react";
 import { Navbar } from "@/components/sections/Navbar";
 import { FooterSection } from "@/components/sections/FooterSection";
@@ -82,11 +83,30 @@ const photos = [
 ];
 
 function Gallery() {
+  const [livePhotos, setLivePhotos] = useState(photos);
   const [activePhoto, setActivePhoto] = useState<number | null>(null);
-  const lightboxPhoto = activePhoto !== null ? photos[activePhoto] : undefined;
+  const lightboxPhoto = activePhoto !== null ? livePhotos[activePhoto] : undefined;
   const reduce = useReducedMotion();
   const lightboxRef = useRef<HTMLDivElement>(null);
   useDialogBehavior(Boolean(lightboxPhoto), lightboxRef, { onClose: () => setActivePhoto(null) });
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    fetchSupabaseGalleryItems(true)
+      .then((items) => {
+        if (items.length > 0) {
+          setLivePhotos(
+            items.map((item) => ({
+              img: item.imageUrl,
+              tag: item.title,
+              category: item.category,
+              span: item.span || "col-span-1 md:col-span-1 md:row-span-1",
+            }))
+          );
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   return (
     <div className="min-h-screen bg-transparent text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900">
@@ -109,19 +129,19 @@ function Gallery() {
 
             <div className="self-start lg:self-auto flex items-center gap-2 text-xs font-mono text-slate-600 border border-slate-300 px-4 py-2 rounded-full">
               <Camera className="size-3.5 text-wb-blue" aria-hidden="true" />
-              <span>{photos.length} ARCHIVED RECORDS</span>
+              <span>{livePhotos.length} ARCHIVED RECORDS</span>
             </div>
           </div>
         </header>
 
         {/* Spinning 3D gallery (scroll / drag); grid fallback under reduced motion */}
         {!reduce ? (
-          <SpinGallery photos={photos} onOpen={(i) => setActivePhoto(i)} />
+          <SpinGallery photos={livePhotos} onOpen={(i) => setActivePhoto(i)} />
         ) : (
         <div className="px-4 sm:px-8 pb-20 max-w-7xl mx-auto">
         {/* Gallery Grid */}
         <ul className="grid grid-cols-1 md:grid-cols-3 gap-6 auto-rows-[240px]">
-          {photos.map((item, idx) => (
+          {livePhotos.map((item, idx) => (
             <li key={idx} className={item.span}>
             <button
               type="button"

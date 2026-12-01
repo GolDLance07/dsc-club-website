@@ -2,6 +2,12 @@ import React, { useState, useEffect, useMemo } from "react";
 import { dataEngine } from "@/lib/data-engine";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { getRegistrationsForAdmin, updateRegistrationStatusAdmin } from "@/lib/firebase/registrations";
+import {
+  isSupabaseConfigured,
+  fetchSupabaseRegistrations,
+  updateSupabaseRegistrationStatus,
+} from "@/lib/supabase";
+import { sendRegistrationConfirmationEmail } from "@/lib/email/brevo";
 import { logActivity } from "@/lib/firebase/activity";
 import type { RegistrationRecord } from "@/types/models";
 import * as XLSX from "xlsx";
@@ -48,8 +54,11 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
 
   const fetchData = async () => {
     try {
-      // Registrations are written by the Cloudflare Worker into Firestore; dataEngine is the offline dev fallback.
-      const regs = useFirestore ? await getRegistrationsForAdmin() : await dataEngine.getRegistrations();
+      const regs = isSupabaseConfigured()
+        ? await fetchSupabaseRegistrations()
+        : useFirestore
+        ? await getRegistrationsForAdmin()
+        : await dataEngine.getRegistrations();
       setRegistrations(regs);
       setLoadError("");
     } catch (err) {
@@ -72,7 +81,13 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
     id: string,
     updates: Partial<Pick<RegistrationRecord, "registrationStatus" | "paymentStatus">>,
   ) => {
-    if (useFirestore) {
+    if (isSupabaseConfigured()) {
+      await updateSupabaseRegistrationStatus(id, updates);
+      const target = registrations.find((r) => r.id === id);
+      if (target && (updates.registrationStatus === "confirmed" || updates.paymentStatus === "paid")) {
+        await sendRegistrationConfirmationEmail({ ...target, ...updates });
+      }
+    } else if (useFirestore) {
       await updateRegistrationStatusAdmin(id, updates);
       const target = registrations.find((r) => r.id === id);
       await logActivity(
@@ -534,6 +549,27 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
                     Verify UPI Payment (UTR: {inspectingReg.paymentUtr || "None"})
                   </button>
                 )}
+              </div>
+            )}
+
+            {/* Payment Screenshot Preview */}
+            {inspectingReg.paymentReceiptUrl && (
+              <div className="mb-6 p-4 rounded-2xl bg-slate-950/70 border border-white/10">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-mono uppercase tracking-widest text-cyan-300">
+                    Attached Payment Screenshot • ₹{inspectingReg.paymentAmount}
+                  </span>
+                  {inspectingReg.paymentUtr && (
+                    <span className="text-xs font-mono text-slate-300">
+                      UTR: {inspectingReg.paymentUtr}
+                    </span>
+                  )}
+                </div>
+                <img
+                  src={inspectingReg.paymentReceiptUrl}
+                  alt="Payment screenshot"
+                  className="max-h-72 rounded-xl border border-white/10 object-contain"
+                />
               </div>
             )}
 

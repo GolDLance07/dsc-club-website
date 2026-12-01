@@ -1,6 +1,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { getPublishedEvents } from "@/lib/firebase/events";
 import {
+  isSupabaseConfigured,
+  fetchSupabasePublicEvents,
+  submitSupabaseRegistration,
+} from "@/lib/supabase";
+import { sendRegistrationConfirmationEmail } from "@/lib/email/brevo";
+import imageCompression from "browser-image-compression";
+import {
   submitRegistration,
   openRazorpayCheckout,
   verifyRegistrationPayment,
@@ -112,6 +119,9 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
 
   // Payment State
   const [paymentNotice, setPaymentNotice] = useState<string>("");
+  const [paymentUtr, setPaymentUtr] = useState<string>("");
+  const [paymentReceiptUrl, setPaymentReceiptUrl] = useState<string>("");
+  const [paymentReceiptName, setPaymentReceiptName] = useState<string>("");
 
   // Submission State
   const [submitting, setSubmitting] = useState(false);
@@ -130,11 +140,20 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
   useEffect(() => {
     const fetchEvents = async () => {
       try {
-        const all = await getPublishedEvents();
+        const all = isSupabaseConfigured()
+          ? await fetchSupabasePublicEvents("published")
+          : await getPublishedEvents();
         const activeOnly = all.filter((e) => e.isRegistrationOpen !== false && !e.externalRegistrationUrl);
         setEvents(activeOnly);
 
-        if (!selectedEventId && activeOnly.length > 0) {
+        if (initialEventId) {
+          const matched = activeOnly.find(
+            (e) => e.id === initialEventId || e.slug === initialEventId
+          );
+          if (matched) {
+            setSelectedEventId(matched.id);
+          }
+        } else if (!selectedEventId && activeOnly.length > 0) {
           const firstEvent = activeOnly[0];
           if (firstEvent) {
             setSelectedEventId(firstEvent.id);
@@ -147,11 +166,15 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
       }
     };
     fetchEvents();
-  }, [selectedEventId]);
+  }, [initialEventId, selectedEventId]);
 
   // Active Selected Event Object
   const activeEvent = useMemo(() => {
-    return events.find((e) => e.id === selectedEventId) || events[0] || null;
+    return (
+      events.find((e) => e.id === selectedEventId || e.slug === selectedEventId) ||
+      events[0] ||
+      null
+    );
   }, [events, selectedEventId]);
 
   // Countdown timer for active event registration deadline
@@ -250,6 +273,26 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
     });
   };
 
+  const handleReceiptUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await imageCompression(file, {
+        maxSizeMB: 0.25,
+        maxWidthOrHeight: 1200,
+        useWebWorker: true,
+      });
+      const reader = new FileReader();
+      reader.onload = () => {
+        setPaymentReceiptUrl(reader.result as string);
+        setPaymentReceiptName(file.name);
+      };
+      reader.readAsDataURL(compressed);
+    } catch {
+      setErrorMessage("Could not process screenshot image. Please try another file.");
+    }
+  };
+
   // Form Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,6 +340,31 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
     setSubmitting(true);
     setPaymentNotice("");
     try {
+      if (isSupabaseConfigured()) {
+        const created = await submitSupabaseRegistration({
+          eventId: activeEvent.id,
+          eventSlug: activeEvent.slug,
+          regType,
+          fullName: fullName.trim(),
+          regNumber: regNumber.trim().toUpperCase(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim(),
+          branch: branch || DEFAULT_BRANCH,
+          yearSemester: yearSemester || DEFAULT_YEAR,
+          department,
+          residenceType,
+          teamName: regType === "team" ? teamName.trim() : undefined,
+          teamSize: regType === "team" ? teamSize : 1,
+          teamMembers: regType === "team" ? teammates : undefined,
+          paymentAmount: activeFee,
+          paymentUtr: paymentUtr.trim() || undefined,
+          paymentReceiptUrl: paymentReceiptUrl || undefined,
+        });
+        await sendRegistrationConfirmationEmail(created, activeEvent);
+        setSubmissionSuccess(created);
+        return;
+      }
+
       // 1. Worker validates details, reads the fee from Firestore and (for paid events) creates a Razorpay order.
       const { registration, checkout } = await submitRegistration({
         eventId: activeEvent.id,
@@ -1073,11 +1141,52 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
             <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-[#0052cc] mb-3 font-bold">
               <CreditCard className="size-4" /> REGISTRATION PAYMENT (₹{activeFee})
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              After you submit, a secure Razorpay checkout opens to pay <strong>₹{activeFee}</strong>
-              {regType === "team" ? " for your whole team" : ""} via UPI, card, or netbanking. Your pass is issued
-              only after the payment is verified.
-            </p>
+            {isSupabaseConfigured() ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between">
+                  <span className="text-xs font-mono font-bold text-slate-700">TOTAL AMOUNT PAYABLE</span>
+                  <span className="text-xl font-black text-[#0052cc]">₹{activeFee}</span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                      UPI Transaction ID / UTR *
+                    </label>
+                    <input
+                      type="text"
+                      value={paymentUtr}
+                      onChange={(e) => setPaymentUtr(e.target.value)}
+                      placeholder="12-digit UTR / Ref Number"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700 block mb-1.5">
+                      Attach Payment Screenshot *
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleReceiptUpload}
+                      className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
+                    />
+                    {paymentReceiptName && (
+                      <p className="text-[11px] text-emerald-700 mt-1 font-mono">
+                        ✓ Attached: {paymentReceiptName}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600 leading-relaxed">
+                After you submit, a secure Razorpay checkout opens to pay <strong>₹{activeFee}</strong>
+                {regType === "team" ? " for your whole team" : ""} via UPI, card, or netbanking. Your pass is issued
+                only after the payment is verified.
+              </p>
+            )}
             {paymentNotice && (
               <div className="mt-3 flex items-center gap-2 p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
                 <ShieldCheck className="size-4 shrink-0" />

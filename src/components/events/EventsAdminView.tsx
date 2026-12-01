@@ -13,6 +13,15 @@ import {
 } from "@/lib/firebase/events";
 import { isValidRegistrationFee, MAX_REGISTRATION_FEE_INR } from "@/lib/shared/event-validation";
 import {
+  isSupabaseConfigured,
+  fetchSupabaseTeams,
+  fetchSupabaseAdminEvents,
+  createSupabaseEventDraft,
+  updateSupabaseEventDraft,
+  transitionSupabaseEventStatus,
+  deleteSupabaseEvent,
+} from "@/lib/supabase";
+import {
   Calendar,
   Clock,
   MapPin,
@@ -43,7 +52,10 @@ interface EventsAdminViewProps {
   actorName?: string;
 }
 
-const CATEGORIES: EventTag[] = [
+const CATEGORIES: string[] = [
+  "Technical",
+  "Non-Technical",
+  "Tech + Non-Tech",
   "HACKATHON",
   "BOOTCAMP",
   "WORKSHOP",
@@ -90,6 +102,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
   actorName = "Admin",
 }) => {
   const [events, setEvents] = useState<CentralizedClubEvent[]>([]);
+  const [domainOptions, setDomainOptions] = useState<LeadDomain[]>(DOMAINS);
   const [loading, setLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [domainFilter, setDomainFilter] = useState<string>(
@@ -188,9 +201,23 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
   // Load events
   const fetchEvents = useCallback(async () => {
     try {
-      const data = await getEventsForAdmin(userRole, leadDomain);
+      const useSupabase = isSupabaseConfigured();
+      const [data, teamList] = await Promise.all([
+        useSupabase
+          ? fetchSupabaseAdminEvents(userRole, leadDomain)
+          : getEventsForAdmin(userRole, leadDomain),
+        useSupabase ? fetchSupabaseTeams({ activeOnly: true }) : Promise.resolve([]),
+      ]);
       // Copy: the offline fallback returns the same (mutated) array, which React would skip re-rendering.
       setEvents([...data]);
+      if (teamList.length > 0) {
+        const names = teamList.map((t) => t.name as LeadDomain);
+        setDomainOptions(names);
+        if (!isTeamLead && !names.includes(formDomain)) {
+          const firstTeam = names[0];
+          if (firstTeam) setFormDomain(firstTeam);
+        }
+      }
     } catch (err: unknown) {
       console.error("[DSC EventsAdminView] Error loading events:", err);
       const msg = err instanceof Error ? err.message : "Failed to load events.";
@@ -213,7 +240,11 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setFormTitle("");
     setFormSlug("");
     setFormCategory("WORKSHOP");
-    setFormDomain(userRole === "team_lead" && leadDomain !== "None" ? leadDomain : "Technical");
+    setFormDomain(
+      userRole === "team_lead" && leadDomain !== "None"
+        ? leadDomain
+        : domainOptions[0] || "Panel"
+    );
     setFormVenue("");
     setFormMode("In-Person");
     setFormSpeaker("");
@@ -315,16 +346,28 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     };
 
     try {
+      const useSupabase = isSupabaseConfigured();
       if (editingEvent) {
-        await updateEventDraft(editingEvent.id, payload, userRole, leadDomain);
+        if (useSupabase) {
+          await updateSupabaseEventDraft(editingEvent.id, payload);
+        } else {
+          await updateEventDraft(editingEvent.id, payload, userRole, leadDomain);
+        }
         setActionSuccess(`Successfully updated draft for "${payload.title}".`);
       } else {
-        await createEventDraft(
-          payload,
-          { uid: actorUid, email: actorEmail, name: actorName },
-          userRole,
-          leadDomain
-        );
+        if (useSupabase) {
+          await createSupabaseEventDraft({
+            ...payload,
+            createdBy: { uid: actorUid, email: actorEmail, name: actorName },
+          });
+        } else {
+          await createEventDraft(
+            payload,
+            { uid: actorUid, email: actorEmail, name: actorName },
+            userRole,
+            leadDomain
+          );
+        }
         setActionSuccess(`Successfully created draft for "${payload.title}".`);
       }
 
@@ -357,8 +400,13 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setActionSuccess("");
 
     try {
-      const res = await publishEvent(eventId, userRole);
-      setActionSuccess(res.message || `Event "${eventTitle}" is now LIVE on the public website.`);
+      if (isSupabaseConfigured()) {
+        await transitionSupabaseEventStatus(eventId, "published");
+        setActionSuccess(`Event "${eventTitle}" is now LIVE on the public website.`);
+      } else {
+        const res = await publishEvent(eventId, userRole);
+        setActionSuccess(res.message || `Event "${eventTitle}" is now LIVE on the public website.`);
+      }
       await fetchEvents();
       setTimeout(() => setActionSuccess(""), 4000);
     } catch (err: unknown) {
@@ -381,8 +429,13 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setActionSuccess("");
 
     try {
-      const res = await unpublishEvent(eventId, userRole);
-      setActionSuccess(res.message || `"${eventTitle}" has been unpublished back to draft.`);
+      if (isSupabaseConfigured()) {
+        await transitionSupabaseEventStatus(eventId, "draft");
+        setActionSuccess(`"${eventTitle}" has been unpublished back to draft.`);
+      } else {
+        const res = await unpublishEvent(eventId, userRole);
+        setActionSuccess(res.message || `"${eventTitle}" has been unpublished back to draft.`);
+      }
       await fetchEvents();
       setTimeout(() => setActionSuccess(""), 4000);
     } catch (err: unknown) {
@@ -405,8 +458,13 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setActionSuccess("");
 
     try {
-      const res = await archiveEvent(eventId, userRole);
-      setActionSuccess(res.message || `"${eventTitle}" has been archived.`);
+      if (isSupabaseConfigured()) {
+        await transitionSupabaseEventStatus(eventId, "archived");
+        setActionSuccess(`"${eventTitle}" has been archived.`);
+      } else {
+        const res = await archiveEvent(eventId, userRole);
+        setActionSuccess(res.message || `"${eventTitle}" has been archived.`);
+      }
       await fetchEvents();
       setTimeout(() => setActionSuccess(""), 4000);
     } catch (err: unknown) {
@@ -429,7 +487,11 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
     setActionSuccess("");
 
     try {
-      await deleteEvent(eventId, userRole);
+      if (isSupabaseConfigured()) {
+        await deleteSupabaseEvent(eventId);
+      } else {
+        await deleteEvent(eventId, userRole);
+      }
       setActionSuccess(`Event "${eventTitle}" deleted.`);
       await fetchEvents();
       setTimeout(() => setActionSuccess(""), 4000);
@@ -487,7 +549,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
         )}
       </div>
 
-      {!isWorkerConfigured() && (
+      {!isSupabaseConfigured() && !isWorkerConfigured() && (
         <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-3">
           <ShieldAlert className="size-5 shrink-0 text-amber-400 mt-0.5" />
           <div className="space-y-1">
@@ -567,8 +629,8 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
               onChange={(e) => setDomainFilter(e.target.value)}
               className="bg-slate-950 border border-white/10 text-slate-300 rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none font-mono"
             >
-              <option value="All">All Domains</option>
-              {DOMAINS.map((d) => (
+              <option value="All">All Teams / Domains</option>
+              {domainOptions.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -692,6 +754,24 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1.5">
+                    {/* Copy Unique Registration Link (Published Events) */}
+                    {event.status === "published" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = `${window.location.origin}/register/${event.slug || event.id}`;
+                          navigator.clipboard.writeText(url);
+                          setActionSuccess(`Copied registration link: ${url}`);
+                          setTimeout(() => setActionSuccess(""), 3000);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                        title="Copy shareable registration portal link"
+                      >
+                        <Globe className="size-3" />
+                        <span>Copy Reg Link</span>
+                      </button>
+                    )}
+
                     {/* Edit Draft */}
                     {canEdit && (
                       <button
@@ -923,8 +1003,14 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                       <select
                         id="evt-category"
                         disabled={isFaculty}
-                        value={formCategory}
-                        onChange={(e) => setFormCategory(e.target.value)}
+                        value={CATEGORIES.includes(formCategory) ? formCategory : "__custom__"}
+                        onChange={(e) => {
+                          if (e.target.value === "__custom__") {
+                            setFormCategory("");
+                          } else {
+                            setFormCategory(e.target.value);
+                          }
+                        }}
                         className={`${INPUT_CLS} font-mono`}
                       >
                         {CATEGORIES.map((cat) => (
@@ -932,7 +1018,19 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                             {cat}
                           </option>
                         ))}
+                        <option value="__custom__">Custom Category...</option>
                       </select>
+                      {!CATEGORIES.includes(formCategory) && (
+                        <input
+                          type="text"
+                          required
+                          disabled={isFaculty}
+                          placeholder="Type custom category..."
+                          value={formCategory}
+                          onChange={(e) => setFormCategory(e.target.value)}
+                          className={`${INPUT_CLS} font-mono mt-2`}
+                        />
+                      )}
                     </div>
 
                     <div>
@@ -946,7 +1044,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                         onChange={(e) => setFormDomain(e.target.value as LeadDomain)}
                         className={`${INPUT_CLS} font-mono`}
                       >
-                        {DOMAINS.map((dom) => (
+                        {domainOptions.map((dom) => (
                           <option key={dom} value={dom}>
                             {dom}
                           </option>

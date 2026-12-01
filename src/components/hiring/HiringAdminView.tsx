@@ -2,7 +2,21 @@ import React, { useState, useEffect, useMemo } from "react";
 import { dataEngine } from "@/lib/data-engine";
 import { isFirebaseConfigured, getRecruitmentApplications, updateCandidateEvaluation } from "@/lib/firebase";
 import { getSystemSettings, updateSystemSettings } from "@/lib/firebase/settings";
-import type { ApplicationRecord, ApplicationStatus, LeadDomain, RoleType, SystemSettings } from "@/types/models";
+import {
+  isSupabaseConfigured,
+  fetchSupabaseTeams,
+  fetchSupabaseHiringApplications,
+  updateSupabaseHiringEvaluation,
+  getSupabaseClient,
+} from "@/lib/supabase";
+import type {
+  ApplicationRecord,
+  ApplicationStatus,
+  ClubTeam,
+  LeadDomain,
+  RoleType,
+  SystemSettings,
+} from "@/types/models";
 import * as XLSX from "xlsx";
 import {
   Search,
@@ -50,7 +64,9 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
   leadDomain = "None",
   actorEmail = "admin@dsc.vitbhopal.ac.in",
 }) => {
+  const supabaseEnabled = isSupabaseConfigured();
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
+  const [teams, setTeams] = useState<ClubTeam[]>([]);
   const [settings, setSettings] = useState<SystemSettings | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -78,14 +94,46 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
   // Load Data
   const fetchData = async () => {
     try {
-      const [apps, sett] = await Promise.all([
-        isFirebaseConfigured()
-          ? getRecruitmentApplications(userRole as RoleType, leadDomain)
-          : dataEngine.getApplications(userRole === "team_lead" ? leadDomain : undefined),
-        getSystemSettings(),
-      ]);
-      setApplications(apps);
-      setSettings(sett);
+      if (supabaseEnabled) {
+        const [apps, teamList, settingsRes] = await Promise.all([
+          fetchSupabaseHiringApplications(),
+          fetchSupabaseTeams({ recruitableOnly: true }),
+          getSupabaseClient()
+            ?.from("system_settings")
+            .select("*")
+            .eq("id", "global")
+            .maybeSingle(),
+        ]);
+        setApplications(apps);
+        setTeams(teamList);
+        const row = settingsRes?.data as
+          | {
+              is_hiring_open?: boolean;
+              hiring_deadline?: string | null;
+              announcement_text?: string | null;
+              announcement_active?: boolean;
+            }
+          | null
+          | undefined;
+        setSettings({
+          isHiringOpen: Boolean(row?.is_hiring_open),
+          hiringDeadline: row?.hiring_deadline || new Date(Date.now() + 86400000 * 14).toISOString(),
+          announcementHeadline: row?.announcement_text || "",
+          showAnnouncement: Boolean(row?.announcement_active),
+          defaultUpiId: "",
+          defaultUpiPayeeName: "DSC VIT Bhopal",
+          contactEmail: "dsc@vitbhopal.ac.in",
+        });
+      } else {
+        const [apps, sett] = await Promise.all([
+          isFirebaseConfigured()
+            ? getRecruitmentApplications(userRole as RoleType, leadDomain)
+            : dataEngine.getApplications(userRole === "team_lead" ? leadDomain : undefined),
+          getSystemSettings(),
+        ]);
+        setApplications(apps);
+        setSettings(sett);
+      }
     } catch (err: any) {
       console.error("[DSC HiringView] Failed to fetch recruitment applications:", err);
     } finally {
@@ -104,15 +152,32 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
   const handleToggleHiring = async () => {
     if (!settings) return;
     const nextState = !settings.isHiringOpen;
+    if (supabaseEnabled) {
+      await getSupabaseClient()
+        ?.from("system_settings")
+        .update({ is_hiring_open: nextState, updated_by: actorEmail, updated_at: new Date().toISOString() })
+        .eq("id", "global");
+      setSettings({ ...settings, isHiringOpen: nextState });
+      return;
+    }
     const updated = await updateSystemSettings({ isHiringOpen: nextState }, { email: actorEmail, role: userRole as RoleType });
     setSettings(updated);
   };
 
   // Update Hiring Deadline
   const handleDeadlineChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.value) return;
+    if (!e.target.value || !settings) return;
+    const iso = new Date(e.target.value).toISOString();
+    if (supabaseEnabled) {
+      await getSupabaseClient()
+        ?.from("system_settings")
+        .update({ hiring_deadline: iso, updated_by: actorEmail, updated_at: new Date().toISOString() })
+        .eq("id", "global");
+      setSettings({ ...settings, hiringDeadline: iso });
+      return;
+    }
     const updated = await updateSystemSettings(
-      { hiringDeadline: new Date(e.target.value).toISOString() },
+      { hiringDeadline: iso },
       { email: actorEmail, role: userRole as RoleType },
     );
     setSettings(updated);
@@ -139,7 +204,9 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
   // Handle single status update
   const handleStatusChange = async (id: string, newStatus: ApplicationStatus) => {
     try {
-      if (isFirebaseConfigured()) {
+      if (supabaseEnabled) {
+        await updateSupabaseHiringEvaluation(id, { status: newStatus });
+      } else if (isFirebaseConfigured()) {
         await updateCandidateEvaluation(id, { status: newStatus }, userRole as RoleType, leadDomain);
       } else {
         await dataEngine.updateApplicationStatus(id, newStatus, undefined, actorEmail);
@@ -156,7 +223,12 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
   // Save reviewer notes
   const handleSaveReviewerNote = async (id: string) => {
     try {
-      if (isFirebaseConfigured()) {
+      if (supabaseEnabled) {
+        await updateSupabaseHiringEvaluation(id, {
+          reviewerNotes: reviewNoteInput,
+          ...(inspectingApp?.status ? { status: inspectingApp.status } : {}),
+        });
+      } else if (isFirebaseConfigured()) {
         await updateCandidateEvaluation(
           id,
           {
@@ -417,12 +489,22 @@ export const HiringAdminView: React.FC<HiringAdminViewProps> = ({
             disabled={userRole === "team_lead" && leadDomain !== "None"}
             className="bg-slate-900 border border-white/15 text-white px-3 py-2 rounded-xl text-xs focus:border-cyan-400 focus:outline-none disabled:opacity-50"
           >
-            <option value="All">All Domains</option>
-            <option value="Technical">Technical</option>
-            <option value="AI & Data Science">AI & Data Science</option>
-            <option value="Design & Media">Design & Media</option>
-            <option value="Content & Editorial">Content & Editorial</option>
-            <option value="Management & PR">Management & PR</option>
+            <option value="All">All Teams</option>
+            {supabaseEnabled && teams.length > 0 ? (
+              teams.map((t) => (
+                <option key={t.id} value={t.name}>
+                  {t.name}
+                </option>
+              ))
+            ) : (
+              <>
+                <option value="Technical">Technical</option>
+                <option value="AI & Data Science">AI &amp; Data Science</option>
+                <option value="Design & Media">Design &amp; Media</option>
+                <option value="Content & Editorial">Content &amp; Editorial</option>
+                <option value="Management & PR">Management &amp; PR</option>
+              </>
+            )}
           </select>
 
           {/* Status Filter */}

@@ -9,12 +9,76 @@
 export type RoleType = "super_admin" | "faculty_coordinator" | "team_lead" | "member";
 
 export type LeadDomain =
+  | "Panel"
+  | "Software Dev Team"
+  | "Technical Team"
+  | "Event Management Team"
+  | "Design Team"
+  | "Content Team"
+  | "PR & Outreach Team"
+  | "HR Team"
+  | "Social Media Team"
+  | "Photography Team"
   | "Technical"
   | "AI & Data Science"
   | "Design & Media"
   | "Content & Editorial"
   | "Management & PR"
-  | "None";
+  | "None"
+  | (string & {});
+
+export type MemberPosition =
+  | "Faculty Coordinator"
+  | "Panel"
+  | "Lead"
+  | "Co-Lead"
+  | "Core Member"
+  | "Member";
+
+export interface ClubTeam {
+  id: string;
+  slug: string;
+  name: string;
+  shortCode?: string | undefined;
+  description: string;
+  skills: string[];
+  isRecruitable: boolean;
+  isActive: boolean;
+  displayOrder: number;
+  questions: DomainQuestion[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClubMemberRecord {
+  id: string;
+  fullName: string;
+  email?: string | undefined;
+  regNumber?: string | undefined;
+  teamId: string;
+  teamName: string;
+  position: MemberPosition;
+  title: string; // e.g. "President", "Vice President", "Lead", "Co-Lead", "Core Member"
+  bio?: string | undefined;
+  linkedinUrl?: string | undefined;
+  githubUrl?: string | undefined;
+  avatarUrl?: string | undefined;
+  displayOrder: number;
+  isActive: boolean;
+  joinedAt: string;
+  updatedAt: string;
+}
+
+export interface GalleryItemRecord {
+  id: string;
+  title: string;
+  category: string;
+  imageUrl: string;
+  span: string;
+  displayOrder: number;
+  isActive: boolean;
+  createdAt: string;
+}
 
 export interface UserRoleRecord {
   $id?: string;
@@ -251,7 +315,15 @@ export interface FinanceSheet {
 // ==========================================
 // 5. Activity Logs & Auditing
 // ==========================================
-export type AuditModule = "Registration" | "Hiring" | "Finance" | "UserRole" | "Settings";
+export type AuditModule =
+  | "Registration"
+  | "Hiring"
+  | "Finance"
+  | "UserRole"
+  | "Settings"
+  | "Members"
+  | "Teams"
+  | "Gallery";
 
 export interface ActivityLog {
   $id?: string;

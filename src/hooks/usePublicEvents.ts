@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { getPublishedEvents, getArchivedEvents } from "@/lib/firebase/events";
+import { isSupabaseConfigured, fetchSupabasePublicEvents } from "@/lib/supabase";
 import type { CentralizedClubEvent } from "@/types/models";
 
 interface UsePublicEventsOptions {
@@ -32,9 +33,14 @@ export function usePublicEvents(
     setLoading(true);
     setError(null);
     try {
+      const useSupabase = isSupabaseConfigured();
       const [pub, arch] = await Promise.all([
-        getPublishedEvents(),
-        includeArchived ? getArchivedEvents() : Promise.resolve([]),
+        useSupabase ? fetchSupabasePublicEvents("published") : getPublishedEvents(),
+        includeArchived
+          ? useSupabase
+            ? fetchSupabasePublicEvents("archived")
+            : getArchivedEvents()
+          : Promise.resolve([]),
       ]);
       // Strict defensive guard: only expose 'published' and 'archived' statuses publicly
       setPublishedEvents(pub.filter((evt) => evt.status === "published"));

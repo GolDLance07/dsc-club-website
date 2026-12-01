@@ -3,7 +3,13 @@ import { dataEngine } from "@/lib/data-engine";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
 import { submitCandidateApplication } from "@/lib/firebase/recruitment";
 import { getSystemSettings, SETTINGS_CHANGED_EVENT } from "@/lib/firebase/settings";
-import type { HiringDomain, LeadDomain, SystemSettings, ApplicationRecord } from "@/types/models";
+import {
+  isSupabaseConfigured,
+  fetchSupabaseTeams,
+  submitSupabaseHiringApplication,
+  getSupabaseClient,
+} from "@/lib/supabase";
+import type { ClubTeam, HiringDomain, LeadDomain, SystemSettings, ApplicationRecord } from "@/types/models";
 import {
   Clock,
   CheckCircle2,
@@ -51,12 +57,14 @@ const DOMAIN_ICONS: Record<string, React.ReactNode> = {
 };
 
 export const HiringPortal: React.FC = () => {
+  const supabaseEnabled = isSupabaseConfigured();
   const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const [supabaseTeams, setSupabaseTeams] = useState<ClubTeam[]>([]);
   const [domains, setDomains] = useState<HiringDomain[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Selected Domain Preview
-  const [activeTabDomain, setActiveTabDomain] = useState<LeadDomain>("Technical");
+  const [activeTabDomain, setActiveTabDomain] = useState<LeadDomain>("Software Dev Team");
 
   // Form State
   const [fullName, setFullName] = useState("");
@@ -65,8 +73,8 @@ export const HiringPortal: React.FC = () => {
   const [phone, setPhone] = useState("");
   const [branch, setBranch] = useState(BRANCH_OPTIONS[0]);
   const [year, setYear] = useState(YEAR_OPTIONS[0]);
-  const [primaryTeam, setPrimaryTeam] = useState<LeadDomain>("Technical");
-  const [secondaryTeam, setSecondaryTeam] = useState<LeadDomain | "None">("AI & Data Science");
+  const [primaryTeam, setPrimaryTeam] = useState<LeadDomain>("Software Dev Team");
+  const [secondaryTeam, setSecondaryTeam] = useState<LeadDomain | "None">("None");
   const [githubUrl, setGithubUrl] = useState("");
   const [linkedinUrl, setLinkedinUrl] = useState("");
   const [portfolioUrl, setPortfolioUrl] = useState("");
@@ -95,13 +103,63 @@ export const HiringPortal: React.FC = () => {
   useEffect(() => {
     const initData = async () => {
       try {
-        const [currSettings, currDomains] = await Promise.all([
-          getSystemSettings(),
-          // Hiring domain descriptions & questions are static site content bundled with the app.
-          dataEngine.getHiringDomains(),
-        ]);
-        setSettings(currSettings);
-        setDomains(currDomains);
+        if (supabaseEnabled) {
+          const [teamsData, settingsRes] = await Promise.all([
+            fetchSupabaseTeams({ activeOnly: true, recruitableOnly: true }),
+            getSupabaseClient()
+              ?.from("system_settings")
+              .select("*")
+              .eq("id", "global")
+              .maybeSingle(),
+          ]);
+          setSupabaseTeams(teamsData);
+          const mappedDomains: HiringDomain[] = teamsData.map((t) => ({
+            id: t.id,
+            domainName: t.name,
+            shortDescription: t.description,
+            fullDescription: t.description,
+            skills: t.skills,
+            isOpen: t.isRecruitable && t.isActive,
+            questions: t.questions,
+          }));
+          setDomains(mappedDomains);
+          const firstDomain = mappedDomains[0];
+          if (firstDomain) {
+            setActiveTabDomain(firstDomain.domainName);
+            setPrimaryTeam(firstDomain.domainName);
+          }
+
+          const row = settingsRes?.data as
+            | {
+                is_hiring_open?: boolean;
+                hiring_deadline?: string | null;
+                announcement_text?: string | null;
+                announcement_active?: boolean;
+              }
+            | null
+            | undefined;
+
+          if (row) {
+            setSettings({
+              isHiringOpen: Boolean(row.is_hiring_open),
+              hiringDeadline: row.hiring_deadline || new Date(Date.now() + 86400000 * 14).toISOString(),
+              announcementHeadline: row.announcement_text || "",
+              showAnnouncement: Boolean(row.announcement_active),
+              defaultUpiId: "",
+              defaultUpiPayeeName: "DSC VIT Bhopal",
+              contactEmail: "dsc@vitbhopal.ac.in",
+            });
+          } else {
+            setSettings(await getSystemSettings());
+          }
+        } else {
+          const [currSettings, currDomains] = await Promise.all([
+            getSystemSettings(),
+            dataEngine.getHiringDomains(),
+          ]);
+          setSettings(currSettings);
+          setDomains(currDomains);
+        }
       } catch (err) {
         console.error("Failed to load hiring metadata", err);
       } finally {
@@ -256,7 +314,33 @@ export const HiringPortal: React.FC = () => {
         domainAnswers,
       };
 
-      if (isFirebaseConfigured()) {
+      if (supabaseEnabled) {
+        const pTeam = supabaseTeams.find((t) => t.name === primaryTeam);
+        const sTeam =
+          secondaryTeam !== "None"
+            ? supabaseTeams.find((t) => t.name === secondaryTeam)
+            : undefined;
+        if (!pTeam) {
+          throw new Error("Please select a valid primary team.");
+        }
+        const created = await submitSupabaseHiringApplication({
+          fullName: payload.fullName,
+          registrationNumber: payload.registrationNumber,
+          email: payload.email,
+          phone: payload.phone,
+          branch: payload.branch,
+          year: payload.year,
+          primaryTeamId: pTeam.id,
+          secondaryTeamId: sTeam?.id || null,
+          githubUrl: payload.githubUrl,
+          linkedinUrl: payload.linkedinUrl,
+          portfolioUrl: payload.portfolioUrl,
+          resumeFileUrl: payload.resumeFileUrl,
+          whyJoin: payload.whyJoin,
+          domainAnswers: payload.domainAnswers,
+        });
+        setSubmittedApp(created);
+      } else if (isFirebaseConfigured()) {
         // Public submissions go to Firestore /hiring_applications, which the admin Recruitment tab reads.
         const appId = await submitCandidateApplication(payload);
         setSubmittedApp({

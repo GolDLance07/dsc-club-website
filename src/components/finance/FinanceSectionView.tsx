@@ -5,6 +5,13 @@ import {
   addFinanceTransaction,
   deleteFinanceTransaction,
 } from "@/lib/firebase/finance";
+import {
+  isSupabaseConfigured,
+  fetchSupabaseFinanceTransactions,
+  fetchSupabaseFinanceSheets,
+  addSupabaseFinanceTransaction,
+  deleteSupabaseFinanceTransaction,
+} from "@/lib/supabase";
 import type {
   FinanceSheet,
   FinanceTransaction,
@@ -138,15 +145,28 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
   const loadData = async () => {
     try {
       setIsLoading(true);
-      // Transactions are the ledger; sheet totals are derived from them.
-      const fetchedTxns = await getFinanceTransactions();
-      const fetchedSheets = await getFinanceSheets(userRole, fetchedTxns);
-      setSheets(fetchedSheets);
-      setTransactions(fetchedTxns);
+      if (isSupabaseConfigured()) {
+        const [fetchedTxns, fetchedSheets] = await Promise.all([
+          fetchSupabaseFinanceTransactions(),
+          fetchSupabaseFinanceSheets(),
+        ]);
+        setSheets(fetchedSheets);
+        setTransactions(fetchedTxns);
+        const firstSheet = fetchedSheets[0];
+        if (firstSheet && !formSheetId) {
+          setFormSheetId(firstSheet.id);
+        }
+      } else {
+        // Transactions are the ledger; sheet totals are derived from them.
+        const fetchedTxns = await getFinanceTransactions();
+        const fetchedSheets = await getFinanceSheets(userRole, fetchedTxns);
+        setSheets(fetchedSheets);
+        setTransactions(fetchedTxns);
 
-      const firstSheet = fetchedSheets[0];
-      if (firstSheet && !formSheetId) {
-        setFormSheetId(firstSheet.id);
+        const firstSheet = fetchedSheets[0];
+        if (firstSheet && !formSheetId) {
+          setFormSheetId(firstSheet.id);
+        }
       }
     } finally {
       setIsLoading(false);
@@ -308,25 +328,28 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
     }
 
     try {
-      await addFinanceTransaction(
-        {
-          sheetId: targetSheet.id,
-          eventId: targetSheet.eventId,
-          eventTitle: targetSheet.eventTitle,
-          type: modalTxnType,
-          category: formCategory as IncomeCategory | ExpenseCategory,
-          amount: parsedAmount,
-          description: formDescription.trim(),
-          paymentMode: formPaymentMode,
-          transactionRef: formRef.trim() || undefined,
-          transactionDate: formDate,
-          addedByEmail: actorEmail,
-          addedByName: actorEmail === "neelpandeyofficial@gmail.com" ? "Neel Pandey (President)" : "Executive Board",
-          billFileName: formBillFileName || undefined,
-          billFileUrl: formBillDataUrl || undefined,
-        },
-        { email: actorEmail, role: userRole }
-      );
+      const txnPayload = {
+        sheetId: targetSheet.id,
+        eventId: targetSheet.eventId,
+        eventTitle: targetSheet.eventTitle,
+        type: modalTxnType,
+        category: formCategory as IncomeCategory | ExpenseCategory,
+        amount: parsedAmount,
+        description: formDescription.trim(),
+        paymentMode: formPaymentMode,
+        transactionRef: formRef.trim() || undefined,
+        transactionDate: formDate,
+        addedByEmail: actorEmail,
+        addedByName: "Executive Board",
+        billFileName: formBillFileName || undefined,
+        billFileUrl: formBillDataUrl || undefined,
+      };
+
+      if (isSupabaseConfigured()) {
+        await addSupabaseFinanceTransaction(txnPayload);
+      } else {
+        await addFinanceTransaction(txnPayload, { email: actorEmail, role: userRole });
+      }
 
       setFeedbackMsg(`Successfully logged ${modalTxnType.toUpperCase()} of ₹${parsedAmount.toLocaleString("en-IN")}`);
       setTimeout(() => setFeedbackMsg(""), 4000);
@@ -347,7 +370,11 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
     );
     if (!confirmDelete) return;
 
-    await deleteFinanceTransaction(txn.id, { email: actorEmail, role: userRole });
+    if (isSupabaseConfigured()) {
+      await deleteSupabaseFinanceTransaction(txn.id);
+    } else {
+      await deleteFinanceTransaction(txn.id, { email: actorEmail, role: userRole });
+    }
     setFeedbackMsg(`Deleted transaction #${txn.id}`);
     setTimeout(() => setFeedbackMsg(""), 4000);
     await loadData();
@@ -508,50 +535,36 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
       {/* Event Sheet Navigation & Action Toolbar */}
       <div className="p-5 rounded-2xl bg-white/5 border border-white/10 space-y-4">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-          {/* Sheet Selector Tabs */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-mono text-slate-400 uppercase tracking-wider mr-1">
-              Select Ledger:
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedSheetId("all")}
-              className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
-                selectedSheetId === "all"
-                  ? "bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20"
-                  : "bg-white/5 text-slate-300 hover:bg-white/10"
-              }`}
+          {/* Event / Ledger Selector Dropdown */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full lg:w-auto">
+            <label
+              htmlFor="finance-ledger-select"
+              className="text-xs font-mono text-slate-400 uppercase tracking-wider shrink-0"
             >
-              🌟 Consolidated Treasury (All)
-            </button>
-
-            {sheets.map((sheet) => (
-              <button
-                key={sheet.id}
-                type="button"
-                onClick={() => setSelectedSheetId(sheet.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  selectedSheetId === sheet.id
-                    ? "bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20"
-                    : "bg-white/5 text-slate-300 hover:bg-white/10"
-                }`}
+              Select Event / Ledger:
+            </label>
+            <div className="relative min-w-[260px] sm:min-w-[320px]">
+              <select
+                id="finance-ledger-select"
+                value={selectedSheetId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedSheetId(val);
+                  if (val !== "all") {
+                    setFormSheetId(val);
+                  }
+                }}
+                className="w-full appearance-none bg-slate-950 border border-cyan-500/40 text-white rounded-xl pl-3.5 pr-9 py-2.5 text-xs font-mono font-bold focus:border-cyan-400 focus:outline-none cursor-pointer"
               >
-                <span>{sheet.eventTitle}</span>
-                <span
-                  className={`text-[9px] px-1.5 py-0.2 rounded-full ${
-                    sheet.netBalance >= 0
-                      ? selectedSheetId === sheet.id
-                        ? "bg-slate-950/20 text-slate-900"
-                        : "bg-emerald-500/20 text-emerald-300"
-                      : selectedSheetId === sheet.id
-                      ? "bg-slate-950/20 text-slate-900"
-                      : "bg-rose-500/20 text-rose-300"
-                  }`}
-                >
-                  ₹{sheet.netBalance.toLocaleString("en-IN")}
-                </span>
-              </button>
-            ))}
+                <option value="all">🌟 Consolidated Treasury (All Events)</option>
+                {sheets.map((sheet) => (
+                  <option key={sheet.id} value={sheet.id}>
+                    {sheet.eventTitle} — Net ₹{sheet.netBalance.toLocaleString("en-IN")}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="size-4 text-cyan-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
           </div>
 
           {/* Log Entry Buttons (Super Admin Only) */}
@@ -878,24 +891,43 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
                 <label className="text-slate-400 block mb-1">
                   {modalTxnType === "income" ? "Income Category *" : "Expense Category *"}
                 </label>
-                <select
-                  value={formCategory}
-                  onChange={(e) => setFormCategory(e.target.value)}
-                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:border-cyan-400 focus:outline-none"
-                  required
-                >
-                  {modalTxnType === "income"
-                    ? INCOME_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))
-                    : EXPENSE_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                </select>
+                {(() => {
+                  const activePresets: string[] =
+                    modalTxnType === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+                  const isCustom = !activePresets.includes(formCategory);
+                  return (
+                    <>
+                      <select
+                        value={isCustom ? "__custom__" : formCategory}
+                        onChange={(e) => {
+                          if (e.target.value === "__custom__") {
+                            setFormCategory("");
+                          } else {
+                            setFormCategory(e.target.value);
+                          }
+                        }}
+                        className="w-full bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-white focus:border-cyan-400 focus:outline-none"
+                      >
+                        {activePresets.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                        <option value="__custom__">+ Custom Category (Type your own)...</option>
+                      </select>
+                      {isCustom && (
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. Speaker Fees, Stage Setup, Refreshments..."
+                          value={formCategory}
+                          onChange={(e) => setFormCategory(e.target.value)}
+                          className="w-full bg-slate-950 border border-cyan-500/40 rounded-xl px-3 py-2 text-white focus:border-cyan-400 focus:outline-none mt-2"
+                        />
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               {/* Amount & Date in 2 cols */}

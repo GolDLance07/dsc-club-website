@@ -1,7 +1,14 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { assignPanelRole, getPanelUserRoles } from "@/lib/firebase/roles";
 import { isWorkerConfigured } from "@/lib/firebase/events";
-import type { UserRoleRecord, LeadDomain, RoleType } from "@/types/models";
+import {
+  isSupabaseConfigured,
+  fetchSupabaseTeams,
+  fetchSupabasePanelRoles,
+  upsertSupabasePanelRole,
+} from "@/lib/supabase";
+import { sendMemberLifecycleEmail } from "@/lib/email/brevo";
+import type { ClubTeam, UserRoleRecord, LeadDomain, RoleType } from "@/types/models";
 import {
   ShieldCheck,
   UserPlus,
@@ -29,7 +36,9 @@ const DOMAINS: LeadDomain[] = [
 export const TeamLeadManager: React.FC<TeamLeadManagerProps> = ({
   actorEmail = "president@dsc.vitbhopal.ac.in",
 }) => {
+  const supabaseEnabled = isSupabaseConfigured();
   const [roles, setRoles] = useState<UserRoleRecord[]>([]);
+  const [teams, setTeams] = useState<ClubTeam[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -37,22 +46,39 @@ export const TeamLeadManager: React.FC<TeamLeadManagerProps> = ({
   const [newEmail, setNewEmail] = useState("");
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState<RoleType>("team_lead");
-  const [newTitle, setNewTitle] = useState("Technical Team Lead");
-  const [newDomain, setNewDomain] = useState<LeadDomain>("Technical");
+  const [newTitle, setNewTitle] = useState("Software Dev Team Lead");
+  const [newTeamId, setNewTeamId] = useState<string>("");
+  const [newDomain, setNewDomain] = useState<LeadDomain>("Software Dev Team");
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
 
   const fetchRoles = useCallback(async () => {
     try {
-      const list = await getPanelUserRoles();
-      setRoles(list);
+      if (supabaseEnabled) {
+        const [roleList, teamList] = await Promise.all([
+          fetchSupabasePanelRoles(),
+          fetchSupabaseTeams({ activeOnly: true }),
+        ]);
+        setRoles(roleList);
+        const leadTeams = teamList.filter((t) => t.slug !== "panel");
+        setTeams(leadTeams);
+        const firstLeadTeam = leadTeams[0];
+        if (firstLeadTeam && !newTeamId) {
+          setNewTeamId(firstLeadTeam.id);
+          setNewDomain(firstLeadTeam.name);
+          setNewTitle(`${firstLeadTeam.name} Lead`);
+        }
+      } else {
+        const list = await getPanelUserRoles();
+        setRoles(list);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load panel role records.";
       setErrorMessage(msg);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [supabaseEnabled, newTeamId]);
 
   useEffect(() => {
     fetchRoles();
@@ -78,18 +104,39 @@ export const TeamLeadManager: React.FC<TeamLeadManagerProps> = ({
 
     setSubmitting(true);
     try {
-      const res = await assignPanelRole({
-        email: trimmedEmail,
-        fullName: trimmedName,
-        role: newRole,
-        title: newTitle.trim(),
-        leadDomain: newRole === "team_lead" ? newDomain : "None",
-      });
+      if (supabaseEnabled) {
+        const updated = await upsertSupabasePanelRole({
+          email: trimmedEmail,
+          fullName: trimmedName,
+          role: newRole,
+          teamId: newRole === "team_lead" ? newTeamId : null,
+          title: newTitle.trim(),
+        });
+        await sendMemberLifecycleEmail({
+          action: "updated",
+          fullName: updated.fullName,
+          email: updated.email,
+          teamName: updated.leadDomain && updated.leadDomain !== "None" ? updated.leadDomain : "Panel",
+          position: updated.role,
+          title: updated.title,
+        });
+        setSuccessMessage(
+          `Granted ${updated.role} (${updated.leadDomain || updated.title}) to ${updated.email}.`
+        );
+      } else {
+        const res = await assignPanelRole({
+          email: trimmedEmail,
+          fullName: trimmedName,
+          role: newRole,
+          title: newTitle.trim(),
+          leadDomain: newRole === "team_lead" ? newDomain : "None",
+        });
 
-      setSuccessMessage(
-        res.message ||
-          `Granted ${res.role} role to ${res.email}. They must sign out and sign back in to refresh their Firebase session.`
-      );
+        setSuccessMessage(
+          res.message ||
+            `Granted ${res.role} role to ${res.email}. They must sign out and sign back in to refresh their Firebase session.`
+        );
+      }
       setNewEmail("");
       setNewName("");
       await fetchRoles();
@@ -111,13 +158,24 @@ export const TeamLeadManager: React.FC<TeamLeadManagerProps> = ({
       setErrorMessage("");
       setSuccessMessage("");
       try {
-        const res = await assignPanelRole({
-          email,
-          role: "member",
-          leadDomain: "None",
-          title: "Club Member",
-        });
-        setSuccessMessage(res.message || `Revoked panel access for ${email}.`);
+        if (supabaseEnabled) {
+          await upsertSupabasePanelRole({
+            email,
+            fullName: email,
+            role: "member",
+            teamId: null,
+            title: "Club Member",
+          });
+          setSuccessMessage(`Revoked panel access for ${email}.`);
+        } else {
+          const res = await assignPanelRole({
+            email,
+            role: "member",
+            leadDomain: "None",
+            title: "Club Member",
+          });
+          setSuccessMessage(res.message || `Revoked panel access for ${email}.`);
+        }
         await fetchRoles();
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Failed to revoke role.";
@@ -219,21 +277,36 @@ export const TeamLeadManager: React.FC<TeamLeadManagerProps> = ({
 
           {newRole === "team_lead" && (
             <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Assigned Domain Scope *</label>
+              <label className="text-[11px] text-slate-400 block mb-1">Assigned Team Scope *</label>
               <select
-                value={newDomain}
+                value={supabaseEnabled ? newTeamId : newDomain}
                 onChange={(e) => {
-                  const d = e.target.value as LeadDomain;
-                  setNewDomain(d);
-                  setNewTitle(`${d} Team Lead`);
+                  if (supabaseEnabled) {
+                    const team = teams.find((t) => t.id === e.target.value);
+                    if (team) {
+                      setNewTeamId(team.id);
+                      setNewDomain(team.name);
+                      setNewTitle(`${team.name} Lead`);
+                    }
+                  } else {
+                    const d = e.target.value as LeadDomain;
+                    setNewDomain(d);
+                    setNewTitle(`${d} Team Lead`);
+                  }
                 }}
                 className="w-full bg-slate-950 border border-white/15 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
               >
-                {DOMAINS.map((dom) => (
-                  <option key={dom} value={dom}>
-                    {dom}
-                  </option>
-                ))}
+                {supabaseEnabled
+                  ? teams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))
+                  : DOMAINS.map((dom) => (
+                      <option key={dom} value={dom}>
+                        {dom}
+                      </option>
+                    ))}
               </select>
             </div>
           )}
@@ -241,7 +314,7 @@ export const TeamLeadManager: React.FC<TeamLeadManagerProps> = ({
           <div className="flex items-end">
             <button
               type="submit"
-              disabled={submitting || !isWorkerConfigured()}
+              disabled={submitting || (!supabaseEnabled && !isWorkerConfigured())}
               className="w-full px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs hover:bg-cyan-400 transition-colors cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
               {submitting && <RefreshCw className="size-3.5 animate-spin" />}

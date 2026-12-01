@@ -1,11 +1,15 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { FirebaseConfigNotice } from "@/components/auth/FirebaseConfigNotice";
-import type { RoleType, LeadDomain } from "@/types/models";
+import { isSupabaseConfigured, fetchMyMemberProfileByEmail } from "@/lib/supabase";
+import type { ClubMemberRecord, RoleType, LeadDomain } from "@/types/models";
+import { MemberProfileView } from "@/components/admin/MemberProfileView";
 import { AdminDashboardOverview } from "@/components/admin/AdminDashboardOverview";
 import { RegistrationsAdminView } from "@/components/admin/RegistrationsAdminView";
 import { HiringAdminView } from "@/components/hiring/HiringAdminView";
 import { TeamLeadManager } from "@/components/admin/TeamLeadManager";
+import { MembersTeamsAdminView } from "@/components/admin/MembersTeamsAdminView";
+import { GalleryAdminView } from "@/components/admin/GalleryAdminView";
 import { ActivityLogView } from "@/components/admin/ActivityLogView";
 import { DatabaseBackupView } from "@/components/admin/DatabaseBackupView";
 import { FinanceSectionView } from "@/components/finance/FinanceSectionView";
@@ -35,6 +39,7 @@ export const AdminPanel: React.FC = () => {
     user,
     role,
     leadDomain,
+    teamId,
     title,
     isConfigured,
     loading,
@@ -48,6 +53,20 @@ export const AdminPanel: React.FC = () => {
   const [signingIn, setSigningIn] = useState<boolean>(false);
   const [refreshingClaims, setRefreshingClaims] = useState<boolean>(false);
   const [localError, setLocalError] = useState<string>("");
+  const [memberProfile, setMemberProfile] = useState<ClubMemberRecord | null>(null);
+  const [checkingProfile, setCheckingProfile] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!user?.email || !isSupabaseConfigured()) {
+      setMemberProfile(null);
+      return;
+    }
+    setCheckingProfile(true);
+    fetchMyMemberProfileByEmail(user.email)
+      .then((prof) => setMemberProfile(prof))
+      .catch(() => setMemberProfile(null))
+      .finally(() => setCheckingProfile(false));
+  }, [user?.email]);
 
   // 1. Unconfigured Environment State
   if (!isConfigured) {
@@ -154,8 +173,45 @@ export const AdminPanel: React.FC = () => {
     );
   }
 
-  // 4. Authenticated but Unauthorized Member State
+  // 4. Authenticated Member State (Show Member Profile if registered in club_members; otherwise Access Denied)
   if (role === "member") {
+    if (checkingProfile) {
+      return (
+        <div className="flex min-h-[400px] items-center justify-center">
+          <div className="flex items-center gap-3 text-cyan-400 font-mono text-xs">
+            <RefreshCw className="size-4 animate-spin" />
+            <span>Loading Member Profile...</span>
+          </div>
+        </div>
+      );
+    }
+
+    if (memberProfile) {
+      return (
+        <div className="admin-page-container max-w-4xl mx-auto px-4 py-8">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-white/10 pb-6 mb-8">
+            <div>
+              <h1 className="text-2xl font-display font-bold text-white">
+                DSC Member Profile
+              </h1>
+              <span className="text-xs text-slate-400 font-mono">
+                Signed in as: <strong className="text-slate-200">{user.email}</strong>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={signOut}
+              className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold hover:bg-rose-500/30 transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogOut className="size-3.5" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+          <MemberProfileView userEmail={user.email || ""} initialProfile={memberProfile} />
+        </div>
+      );
+    }
+
     return (
       <div className="admin-page-container flex flex-col items-center justify-center px-4 py-16">
         <div className="w-full max-w-md p-8 rounded-3xl bg-slate-900/90 border border-rose-500/30 shadow-2xl backdrop-blur-xl relative text-left">
@@ -354,6 +410,41 @@ export const AdminPanel: React.FC = () => {
           </button>
         )}
 
+        {/* Teams & Members Roster (Super Admin, Faculty, and Team Leads scoped to own team) */}
+        <button
+          type="button"
+          onClick={() => setActiveTab("members")}
+          aria-current={activeTab === "members" ? "page" : undefined}
+          className={tabClass("members")}
+        >
+          <Users className="size-3.5" />
+          <span>{isTeamLead ? `My Team (${leadDomain})` : "Teams & Members"}</span>
+        </button>
+
+        {/* Post-Event Gallery Photos (Super Admin + Faculty) */}
+        {(isSuperAdmin || isFaculty) && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("gallery")}
+            aria-current={activeTab === "gallery" ? "page" : undefined}
+            className={tabClass("gallery")}
+          >
+            <Calendar className="size-3.5" />
+            <span>Event Photos</span>
+          </button>
+        )}
+
+        {/* My Profile (All signed-in Leads / Panel / Faculty) */}
+        <button
+          type="button"
+          onClick={() => setActiveTab("profile")}
+          aria-current={activeTab === "profile" ? "page" : undefined}
+          className={tabClass("profile")}
+        >
+          <Users className="size-3.5" />
+          <span>My Profile</span>
+        </button>
+
         {/* Team Leads Governance (Super Admin only) */}
         {isSuperAdmin && (
           <button
@@ -441,6 +532,22 @@ export const AdminPanel: React.FC = () => {
             userRole={role}
             actorEmail={currentUserEmail}
           />
+        )}
+
+        {activeTab === "members" && (
+          <MembersTeamsAdminView
+            userRole={role}
+            leadDomain={leadDomain}
+            teamId={teamId}
+          />
+        )}
+
+        {activeTab === "gallery" && (isSuperAdmin || isFaculty) && (
+          <GalleryAdminView userRole={role} />
+        )}
+
+        {activeTab === "profile" && (
+          <MemberProfileView userEmail={currentUserEmail} initialProfile={memberProfile} />
         )}
 
         {activeTab === "team_leads" && isSuperAdmin && (

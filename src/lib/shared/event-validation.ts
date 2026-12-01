@@ -10,6 +10,16 @@
  */
 
 export const ALLOWED_DOMAINS = [
+  "Panel",
+  "Software Dev Team",
+  "Technical Team",
+  "Event Management Team",
+  "Design Team",
+  "Content Team",
+  "PR & Outreach Team",
+  "HR Team",
+  "Social Media Team",
+  "Photography Team",
   "Technical",
   "AI & Data Science",
   "Design & Media",

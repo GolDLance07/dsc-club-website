@@ -49,6 +49,9 @@ export function getFirebaseFirestore(): Firestore | null {
  * Collection Names
  */
 export const FIRESTORE_COLLECTIONS = {
+  TEAMS: "teams",
+  CLUB_MEMBERS: "club_members",
+  GALLERY_ITEMS: "gallery_items",
   HIRING_APPLICATIONS: "hiring_applications",
   USER_ROLES: "user_roles",
   EVENTS: "events",

@@ -1,10 +1,16 @@
-import React, { useState, useMemo } from "react";
-import { Search, Users, ArrowRight } from "lucide-react";
+import React, { useState, useMemo, useEffect } from "react";
+import { Search, Users, ArrowRight, RefreshCw } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import {
+  isSupabaseConfigured,
+  fetchSupabaseMembers,
+  fetchSupabaseTeams,
+} from "@/lib/supabase";
 
 export interface TeamMember {
   name: string;
   role: string;
+  avatarUrl?: string | undefined;
   group:
     | "Panel"
     | "HR Team"
@@ -158,11 +164,57 @@ const departmentTabs = [
 ] as const;
 
 export const TeamSection: React.FC = () => {
+  const supabaseEnabled = isSupabaseConfigured();
+  const [liveMembers, setLiveMembers] = useState<TeamMember[]>(
+    supabaseEnabled ? [] : teamMembers
+  );
+  const [liveTabs, setLiveTabs] = useState<string[]>(
+    supabaseEnabled ? ["Panel", "All Members"] : [...departmentTabs]
+  );
+  const [loading, setLoading] = useState<boolean>(supabaseEnabled);
   const [activeGroup, setActiveGroup] = useState<string>("Panel");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
+  useEffect(() => {
+    if (!supabaseEnabled) return;
+    let mounted = true;
+    (async () => {
+      try {
+        const [teamsData, membersData] = await Promise.all([
+          fetchSupabaseTeams({ activeOnly: true }),
+          fetchSupabaseMembers({ activeOnly: true }),
+        ]);
+        if (!mounted) return;
+        const mapped: TeamMember[] = membersData.map((m) => ({
+          name: m.fullName,
+          role: m.title || m.position,
+          ...(m.avatarUrl ? { avatarUrl: m.avatarUrl } : {}),
+          group: m.teamName as TeamMember["group"],
+        }));
+        setLiveMembers(mapped);
+        const tabNames = [...teamsData.map((t) => t.name), "All Members"];
+        setLiveTabs(tabNames);
+        const firstTab = tabNames[0];
+        if (firstTab && !tabNames.includes(activeGroup)) {
+          setActiveGroup(firstTab);
+        }
+      } catch (err) {
+        console.error("[TeamSection] Failed to load Supabase members:", err);
+        if (mounted) {
+          setLiveMembers(teamMembers);
+          setLiveTabs([...departmentTabs]);
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [supabaseEnabled]);
+
   const filteredMembers = useMemo(() => {
-    return teamMembers.filter((m) => {
+    return liveMembers.filter((m) => {
       const matchesGroup = activeGroup === "All Members" ? true : m.group === activeGroup;
 
       const matchesSearch =
@@ -173,7 +225,7 @@ export const TeamSection: React.FC = () => {
 
       return matchesGroup && matchesSearch;
     });
-  }, [activeGroup, searchQuery]);
+  }, [liveMembers, activeGroup, searchQuery]);
 
   return (
     <section id="team" className="w-full">
@@ -214,11 +266,11 @@ export const TeamSection: React.FC = () => {
 
       {/* Filter Tabs Slider */}
       <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-10 scrollbar-none">
-        {departmentTabs.map((g) => {
+        {liveTabs.map((g) => {
           const count =
             g === "All Members"
-              ? teamMembers.length
-              : teamMembers.filter((m) => m.group === g).length;
+              ? liveMembers.length
+              : liveMembers.filter((m) => m.group === g).length;
 
           const isActive = activeGroup === g;
 
@@ -242,12 +294,18 @@ export const TeamSection: React.FC = () => {
       </div>
 
       {/* Members Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-        {filteredMembers.map((m) => (
-          <div
-            key={m.name}
-            className="group relative rounded-3xl border border-slate-200 bg-white p-5 flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_10px_30px_rgba(0,82,204,0.08)] hover:-translate-y-1 transition-all duration-300 ease-out"
-          >
+      {loading ? (
+        <div className="flex items-center justify-center py-20 gap-3 text-xs font-mono text-slate-500">
+          <RefreshCw className="size-4 animate-spin text-[#0052cc]" />
+          <span>Loading club roster from database...</span>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          {filteredMembers.map((m) => (
+            <div
+              key={`${m.group}-${m.name}-${m.role}`}
+              className="group relative rounded-3xl border border-slate-200 bg-white p-5 flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_10px_30px_rgba(0,82,204,0.08)] hover:-translate-y-1 transition-all duration-300 ease-out"
+            >
             <div>
               <div className="flex items-center justify-between mb-4">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-[#0052cc] font-bold bg-blue-50 px-2.5 py-0.5 rounded-md border border-blue-200">
@@ -260,7 +318,10 @@ export const TeamSection: React.FC = () => {
               <div className="flex items-center gap-4 my-2">
                 <div className="size-14 rounded-2xl border border-slate-200 p-0.5 bg-blue-50 overflow-hidden group-hover:border-blue-400 group-hover:scale-105 transition-all duration-300 shrink-0">
                   <img
-                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=eff6ff&color=0052cc&bold=true&font-size=0.4`}
+                    src={
+                      m.avatarUrl ||
+                      `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=eff6ff&color=0052cc&bold=true&font-size=0.4`
+                    }
                     alt={m.name}
                     className="w-full h-full object-cover rounded-xl"
                   />
@@ -285,9 +346,10 @@ export const TeamSection: React.FC = () => {
             </div>
           </div>
         ))}
-      </div>
+        </div>
+      )}
 
-      {filteredMembers.length === 0 && (
+      {!loading && filteredMembers.length === 0 && (
         <div className="text-center py-20 rounded-3xl border border-slate-200 bg-slate-50 my-8">
           <Users className="size-10 text-[#0052cc] mx-auto mb-3 opacity-60" />
           <h3 className="text-xl font-bold text-slate-900">No members matched</h3>

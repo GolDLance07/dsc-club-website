@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "@tanstack/react-router";
 import { useAuth } from "@/context/AuthContext";
 import { FirebaseConfigNotice } from "@/components/auth/FirebaseConfigNotice";
 import { isSupabaseConfigured, fetchMyMemberProfileByEmail } from "@/lib/supabase";
@@ -31,6 +32,11 @@ import {
   Lock,
   Wallet,
   AlertCircle,
+  Camera,
+  User,
+  ArrowLeft,
+  Menu,
+  X,
 } from "lucide-react";
 import "./AdminPanel.css";
 
@@ -50,6 +56,7 @@ export const AdminPanel: React.FC = () => {
   } = useAuth();
 
   const [activeTab, setActiveTab] = useState<string>("dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [signingIn, setSigningIn] = useState<boolean>(false);
   const [refreshingClaims, setRefreshingClaims] = useState<boolean>(false);
   const [localError, setLocalError] = useState<string>("");
@@ -270,226 +277,232 @@ export const AdminPanel: React.FC = () => {
   const isTeamLead = role === "team_lead";
   const currentUserEmail = user.email || "";
 
-  const tabClass = (id: string, variant: "default" | "faculty" = "default") => {
+  const navItems: Array<{
+    id: string;
+    label: string;
+    icon: React.ReactNode;
+    visible: boolean;
+    variant?: "default" | "faculty";
+  }> = [
+    { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard className="size-4" />, visible: true },
+    { id: "events", label: "Event Management", icon: <Calendar className="size-4" />, visible: true },
+    {
+      id: "faculty_oversight",
+      label: "Faculty Oversight",
+      icon: <GraduationCap className="size-4" />,
+      visible: isFaculty,
+      variant: "faculty",
+    },
+    {
+      id: "registrations",
+      label: "Registrations",
+      icon: <Ticket className="size-4" />,
+      visible: isSuperAdmin || isFaculty,
+    },
+    {
+      id: "recruitment",
+      label: isTeamLead ? `Recruitment (${leadDomain})` : "Recruitment",
+      icon: <Briefcase className="size-4" />,
+      visible: true,
+    },
+    {
+      id: "finance",
+      label: "Finance & Accounts",
+      icon: <Wallet className="size-4" />,
+      visible: isSuperAdmin || isFaculty,
+    },
+    {
+      id: "members",
+      label: isTeamLead ? `My Team (${leadDomain})` : "Teams & Members",
+      icon: <Users className="size-4" />,
+      visible: true,
+    },
+    {
+      id: "gallery",
+      label: "Event Photos",
+      icon: <Camera className="size-4" />,
+      visible: isSuperAdmin || isFaculty,
+    },
+    {
+      id: "profile",
+      label: "My Profile",
+      icon: <User className="size-4" />,
+      visible: true,
+    },
+    {
+      id: "team_leads",
+      label: "Team Leads (RBAC)",
+      icon: <ShieldCheck className="size-4" />,
+      visible: isSuperAdmin,
+    },
+    {
+      id: "logs",
+      label: "Audit Trail",
+      icon: <History className="size-4" />,
+      visible: isSuperAdmin || isFaculty,
+    },
+    {
+      id: "settings",
+      label: "Settings & Backup",
+      icon: <Settings className="size-4" />,
+      visible: isSuperAdmin,
+    },
+  ];
+
+  const visibleNavItems = navItems.filter((item) => item.visible);
+  const activeItemLabel = visibleNavItems.find((i) => i.id === activeTab)?.label || "Dashboard";
+
+  const sidebarItemClass = (id: string, variant: "default" | "faculty" = "default") => {
     const base =
-      "shrink-0 whitespace-nowrap px-3.5 py-2.5 text-xs font-mono font-bold flex items-center gap-2 transition-all cursor-pointer border-b-2 -mb-px rounded-t-lg focus:outline-none";
+      "w-full px-3.5 py-2.5 rounded-xl text-xs font-mono font-bold flex items-center gap-3 transition-all cursor-pointer text-left";
     if (variant === "faculty") {
       return `${base} ${
         activeTab === id
-          ? "border-purple-600 text-purple-700 bg-purple-50/70"
-          : "border-transparent text-slate-600 hover:text-purple-700 hover:bg-purple-50/40"
+          ? "bg-purple-600 text-white shadow-sm"
+          : "text-slate-600 hover:bg-purple-50 hover:text-purple-700"
       }`;
     }
     return `${base} ${
       activeTab === id
-        ? "border-[#0052cc] text-[#0052cc] bg-blue-50/60"
-        : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
+        ? "bg-[#0052cc] text-white shadow-sm"
+        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
     }`;
   };
 
   return (
-    <div className="admin-page-container max-w-6xl mx-auto px-4 py-8">
-      {/* Top Header Bar */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/10 pb-6 mb-8">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <span
-              className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${
-                isSuperAdmin
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                  : isFaculty
-                  ? "bg-purple-500/20 text-purple-300 border border-purple-500/30"
-                  : "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30"
-              }`}
-            >
-              {isSuperAdmin && <Crown className="size-3" />}
-              {isFaculty && <GraduationCap className="size-3" />}
-              {isTeamLead && <Users className="size-3" />}
-              <span>{title}</span>
-            </span>
+    <div className="admin-page-container flex min-h-screen !p-0">
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
 
-            {isTeamLead && (
-              <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-white/10 text-slate-300">
-                Scope: {leadDomain}
-              </span>
-            )}
+      {/* Left Sidebar Navigation */}
+      <aside
+        aria-label="Management panel navigation"
+        className={`fixed inset-y-0 left-0 z-50 w-68 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="p-5 overflow-y-auto flex-1">
+          {/* Brand Header */}
+          <div className="flex items-center justify-between gap-2 pb-5 mb-5 border-b border-slate-200">
+            <Link to="/" className="flex items-center gap-2.5">
+              <img src="/DSClogo.png" alt="DSC VIT Bhopal" className="h-9 w-auto object-contain" />
+              <div>
+                <div className="font-mono text-xs font-black tracking-tight text-slate-900">
+                  DSC VIT BHOPAL
+                </div>
+                <div className="font-mono text-[10px] text-[#0052cc] font-bold uppercase">
+                  Management Panel
+                </div>
+              </div>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden cursor-pointer"
+              aria-label="Close sidebar"
+            >
+              <X className="size-4" />
+            </button>
           </div>
 
-          <h1 className="text-2xl md:text-3xl font-display font-bold text-white">
-            DSC Club Management Panel
-          </h1>
-          <span className="text-xs text-slate-400 font-mono break-all">
-            Signed in as: <strong className="text-slate-200">{currentUserEmail}</strong>
-          </span>
+          {/* Vertical Nav Links */}
+          <nav className="space-y-1">
+            {visibleNavItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setSidebarOpen(false);
+                }}
+                aria-current={activeTab === item.id ? "page" : undefined}
+                className={sidebarItemClass(item.id, item.variant)}
+              >
+                {item.icon}
+                <span className="truncate">{item.label}</span>
+              </button>
+            ))}
+          </nav>
         </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-3">
+        {/* Sidebar Footer */}
+        <div className="p-4 border-t border-slate-200 space-y-2 bg-slate-50/70">
+          <Link
+            to="/"
+            className="w-full px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:border-slate-300 hover:text-slate-900 text-xs font-mono font-bold flex items-center gap-2 transition-colors"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span>Back to Website</span>
+          </Link>
+
           <button
             type="button"
             onClick={signOut}
-            className="px-4 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-bold hover:bg-rose-500/30 transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="w-full px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-mono font-bold hover:bg-rose-100 transition-colors flex items-center gap-2 cursor-pointer"
           >
             <LogOut className="size-3.5" />
             <span>Sign Out</span>
           </button>
         </div>
-      </div>
+      </aside>
 
-      {/* Role-Aware Horizontal Admin Navbar */}
-      <nav
-        aria-label="Management panel sections"
-        className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 mb-8 [scrollbar-width:thin]"
-      >
-        {/* Dashboard */}
-        <button
-          type="button"
-          onClick={() => setActiveTab("dashboard")}
-          aria-current={activeTab === "dashboard" ? "page" : undefined}
-          className={tabClass("dashboard")}
-        >
-          <LayoutDashboard className="size-3.5" />
-          <span>Dashboard</span>
-        </button>
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="p-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 lg:hidden cursor-pointer"
+              aria-label="Open menu"
+            >
+              <Menu className="size-4" />
+            </button>
 
-        {/* Centralized Event Management (Super Admin, Faculty, Team Leads) */}
-        <button
-          type="button"
-          onClick={() => setActiveTab("events")}
-          aria-current={activeTab === "events" ? "page" : undefined}
-          className={tabClass("events")}
-        >
-          <Calendar className="size-3.5" />
-          <span>Event Management</span>
-        </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 ${
+                    isSuperAdmin
+                      ? "bg-amber-50 text-amber-700 border border-amber-200"
+                      : isFaculty
+                      ? "bg-purple-50 text-purple-700 border border-purple-200"
+                      : "bg-blue-50 text-[#0052cc] border border-blue-200"
+                  }`}
+                >
+                  {isSuperAdmin && <Crown className="size-3" />}
+                  {isFaculty && <GraduationCap className="size-3" />}
+                  {isTeamLead && <Users className="size-3" />}
+                  <span>{title}</span>
+                </span>
 
-        {/* Faculty Oversight (Faculty Coordinator only) */}
-        {isFaculty && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("faculty_oversight")}
-            aria-current={activeTab === "faculty_oversight" ? "page" : undefined}
-            className={tabClass("faculty_oversight", "faculty")}
-          >
-            <GraduationCap className="size-3.5" />
-            <span>Faculty Oversight</span>
-          </button>
-        )}
+                {isTeamLead && (
+                  <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-slate-100 text-slate-600">
+                    Scope: {leadDomain}
+                  </span>
+                )}
+              </div>
+              <h1 className="text-lg sm:text-xl font-display font-bold text-slate-900 truncate mt-0.5">
+                {activeItemLabel}
+              </h1>
+            </div>
+          </div>
 
-        {/* Registrations (Super Admin + Faculty) */}
-        {(isSuperAdmin || isFaculty) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("registrations")}
-            aria-current={activeTab === "registrations" ? "page" : undefined}
-          className={tabClass("registrations")}
-          >
-            <Ticket className="size-3.5" />
-            <span>Registrations</span>
-          </button>
-        )}
+          <div className="hidden sm:block text-right">
+            <span className="text-[11px] text-slate-500 font-mono block">Signed in as</span>
+            <strong className="text-xs text-slate-900 font-mono">{currentUserEmail}</strong>
+          </div>
+        </header>
 
-        {/* Recruitment (Super Admin, Faculty, and Team Leads) */}
-        <button
-          type="button"
-          onClick={() => setActiveTab("recruitment")}
-          aria-current={activeTab === "recruitment" ? "page" : undefined}
-          className={tabClass("recruitment")}
-        >
-          <Briefcase className="size-3.5" />
-          <span>Recruitment {isTeamLead ? `(${leadDomain})` : "Candidates"}</span>
-        </button>
-
-        {/* Finance & Accounts (Super Admin + Faculty) */}
-        {(isSuperAdmin || isFaculty) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("finance")}
-            aria-current={activeTab === "finance" ? "page" : undefined}
-          className={tabClass("finance")}
-          >
-            <Wallet className="size-3.5" />
-            <span>Finance & Accounts</span>
-          </button>
-        )}
-
-        {/* Teams & Members Roster (Super Admin, Faculty, and Team Leads scoped to own team) */}
-        <button
-          type="button"
-          onClick={() => setActiveTab("members")}
-          aria-current={activeTab === "members" ? "page" : undefined}
-          className={tabClass("members")}
-        >
-          <Users className="size-3.5" />
-          <span>{isTeamLead ? `My Team (${leadDomain})` : "Teams & Members"}</span>
-        </button>
-
-        {/* Post-Event Gallery Photos (Super Admin + Faculty) */}
-        {(isSuperAdmin || isFaculty) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("gallery")}
-            aria-current={activeTab === "gallery" ? "page" : undefined}
-            className={tabClass("gallery")}
-          >
-            <Calendar className="size-3.5" />
-            <span>Event Photos</span>
-          </button>
-        )}
-
-        {/* My Profile (All signed-in Leads / Panel / Faculty) */}
-        <button
-          type="button"
-          onClick={() => setActiveTab("profile")}
-          aria-current={activeTab === "profile" ? "page" : undefined}
-          className={tabClass("profile")}
-        >
-          <Users className="size-3.5" />
-          <span>My Profile</span>
-        </button>
-
-        {/* Team Leads Governance (Super Admin only) */}
-        {isSuperAdmin && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("team_leads")}
-            aria-current={activeTab === "team_leads" ? "page" : undefined}
-          className={tabClass("team_leads")}
-          >
-            <Users className="size-3.5" />
-            <span>Team Leads (RBAC)</span>
-          </button>
-        )}
-
-        {/* Audit Logs (Super Admin + Faculty) */}
-        {(isSuperAdmin || isFaculty) && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("logs")}
-            aria-current={activeTab === "logs" ? "page" : undefined}
-          className={tabClass("logs")}
-          >
-            <History className="size-3.5" />
-            <span>Audit Trail</span>
-          </button>
-        )}
-
-        {/* Settings & Disaster Recovery (Super Admin only) */}
-        {isSuperAdmin && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("settings")}
-            aria-current={activeTab === "settings" ? "page" : undefined}
-          className={tabClass("settings")}
-          >
-            <Settings className="size-3.5" />
-            <span>Settings & Backup</span>
-          </button>
-        )}
-      </nav>
-
-      {/* Tab Content Display */}
-      <div className="animate-fadeIn">
+        {/* Active Panel Content */}
+        <div className="p-4 sm:p-8 max-w-6xl w-full mx-auto animate-fadeIn">
         {activeTab === "dashboard" && (
           <AdminDashboardOverview
             userRole={role}
@@ -564,6 +577,7 @@ export const AdminPanel: React.FC = () => {
         {activeTab === "settings" && isSuperAdmin && (
           <DatabaseBackupView actorEmail={currentUserEmail} />
         )}
+        </div>
       </div>
     </div>
   );

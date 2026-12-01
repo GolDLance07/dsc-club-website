@@ -7,7 +7,6 @@ import {
   fetchSupabasePanelRoles,
   upsertSupabasePanelRole,
 } from "@/lib/supabase";
-import { sendMemberLifecycleEmail } from "@/lib/email/brevo";
 import type { ClubTeam, UserRoleRecord, LeadDomain, RoleType } from "@/types/models";
 import {
   ShieldCheck,
@@ -111,14 +110,6 @@ export const TeamLeadManager: React.FC<TeamLeadManagerProps> = ({
           role: newRole,
           teamId: newRole === "team_lead" ? newTeamId : null,
           title: newTitle.trim(),
-        });
-        await sendMemberLifecycleEmail({
-          action: "updated",
-          fullName: updated.fullName,
-          email: updated.email,
-          teamName: updated.leadDomain && updated.leadDomain !== "None" ? updated.leadDomain : "Panel",
-          position: updated.role,
-          title: updated.title,
         });
         setSuccessMessage(
           `Granted ${updated.role} (${updated.leadDomain || updated.title}) to ${updated.email}.`

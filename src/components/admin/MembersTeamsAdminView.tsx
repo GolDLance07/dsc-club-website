@@ -8,7 +8,6 @@ import {
   deleteSupabaseMember,
   isSupabaseConfigured,
 } from "@/lib/supabase";
-import { sendMemberLifecycleEmail } from "@/lib/email/brevo";
 import type { ClubMemberRecord, ClubTeam, MemberPosition, RoleType } from "@/types/models";
 import {
   Users,
@@ -151,8 +150,8 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
     setSuccessMsg("");
 
     const targetTeamId = isTeamLead && teamId ? teamId : memberTeamId;
-    if (!memberName.trim() || !memberEmail.trim() || !targetTeamId) {
-      setErrorMsg("Member name, email, and team are required.");
+    if (!memberName.trim() || !targetTeamId) {
+      setErrorMsg("Member name and team are required.");
       return;
     }
 
@@ -161,28 +160,14 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
       const saved = await saveSupabaseMember({
         id: editingMemberId || undefined,
         fullName: memberName,
-        email: memberEmail.trim().toLowerCase(),
+        email: memberEmail || undefined,
         regNumber: memberRegNo || undefined,
         teamId: targetTeamId,
         position: memberPosition,
         title: memberTitle.trim() || memberPosition,
       });
-      let emailNote = "";
-      if (saved.email) {
-        const mailRes = await sendMemberLifecycleEmail({
-          action: editingMemberId ? "updated" : "added",
-          fullName: saved.fullName,
-          email: saved.email,
-          teamName: saved.teamName,
-          position: saved.position,
-          title: saved.title,
-        });
-        emailNote = mailRes.sent
-          ? ` • Email sent to ${saved.email}`
-          : ` • Email not sent (${mailRes.error || "check Brevo settings"})`;
-      }
       setSuccessMsg(
-        `${editingMemberId ? "Updated" : "Added"} ${saved.fullName} (${saved.title}) in ${saved.teamName}${emailNote}.`
+        `${editingMemberId ? "Updated" : "Added"} ${saved.fullName} (${saved.title}) in ${saved.teamName}.`
       );
       resetMemberForm();
       await loadData();
@@ -211,16 +196,6 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
     setSuccessMsg("");
     try {
       await deleteSupabaseMember(m.id);
-      if (m.email) {
-        await sendMemberLifecycleEmail({
-          action: "removed",
-          fullName: m.fullName,
-          email: m.email,
-          teamName: m.teamName,
-          position: m.position,
-          title: m.title,
-        });
-      }
       setSuccessMsg(`Removed ${m.fullName} from ${m.teamName}.`);
       await loadData();
     } catch (err: unknown) {
@@ -435,13 +410,12 @@ export const MembersTeamsAdminView: React.FC<MembersTeamsAdminViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="text-[11px] text-slate-400 block mb-1">Member Email * (Notifications sent here)</label>
+                  <label className="text-[11px] text-slate-400 block mb-1">Member Email (For self-profile login)</label>
                   <input
                     type="email"
                     value={memberEmail}
                     onChange={(e) => setMemberEmail(e.target.value)}
                     placeholder="member@vitbhopal.ac.in"
-                    required
                     className="w-full bg-slate-950 border border-white/15 text-white rounded-xl px-3 py-2 text-xs focus:border-cyan-400 focus:outline-none"
                   />
                 </div>

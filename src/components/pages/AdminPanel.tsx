@@ -106,8 +106,11 @@ export const AdminPanel: React.FC = () => {
     return (
       <div className="admin-page-container flex flex-col items-center justify-center px-4 py-16">
         <div className="w-full max-w-md p-8 rounded-3xl bg-slate-900/90 border border-white/10 shadow-2xl backdrop-blur-xl relative text-left">
-          <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 mb-4">
-            <Lock className="size-6" />
+          <div className="flex items-center justify-between mb-4">
+            <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+              <Lock className="size-6" />
+            </div>
+            <img src="/DSClogo.png" alt="DSC VIT Bhopal" className="h-10 w-auto object-contain" />
           </div>
 
           <h2 className="text-2xl font-display font-bold text-white mb-1">
@@ -269,18 +272,18 @@ export const AdminPanel: React.FC = () => {
 
   const tabClass = (id: string, variant: "default" | "faculty" = "default") => {
     const base =
-      "shrink-0 whitespace-nowrap px-4 py-2 rounded-xl font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a192f]";
+      "shrink-0 whitespace-nowrap px-4 py-2 rounded-full font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0052cc]";
     if (variant === "faculty") {
-      return `${base} focus-visible:ring-purple-400 ${
+      return `${base} ${
         activeTab === id
-          ? "bg-purple-500 text-slate-950 shadow-lg shadow-purple-500/20"
-          : "bg-purple-500/10 text-purple-300 border border-purple-500/30 hover:bg-purple-500/20"
+          ? "bg-purple-600 text-white border-purple-600 shadow-sm"
+          : "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100"
       }`;
     }
-    return `${base} focus-visible:ring-cyan-400 ${
+    return `${base} ${
       activeTab === id
-        ? "bg-cyan-500 text-slate-950 shadow-lg shadow-cyan-500/20"
-        : "bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+        ? "bg-[#0052cc] text-white border-[#0052cc] shadow-sm"
+        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900"
     }`;
   };
 

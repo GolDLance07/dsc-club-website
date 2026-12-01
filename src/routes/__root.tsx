@@ -57,6 +57,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "DSC Club VITB — Data Science Club of VIT Bhopal" },
       { name: "description", content: "The Official Data Science Club of VIT Bhopal." },
     ],
+    links: [
+      { rel: "icon", type: "image/png", href: "/DSClogo.png" },
+    ],
   }),
   component: RootComponent,
   notFoundComponent: NotFoundComponent,

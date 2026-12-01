@@ -7,7 +7,6 @@ import {
   fetchSupabaseRegistrations,
   updateSupabaseRegistrationStatus,
 } from "@/lib/supabase";
-import { sendRegistrationConfirmationEmail } from "@/lib/email/brevo";
 import { logActivity } from "@/lib/firebase/activity";
 import type { RegistrationRecord } from "@/types/models";
 import * as XLSX from "xlsx";
@@ -83,10 +82,6 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
   ) => {
     if (isSupabaseConfigured()) {
       await updateSupabaseRegistrationStatus(id, updates);
-      const target = registrations.find((r) => r.id === id);
-      if (target && (updates.registrationStatus === "confirmed" || updates.paymentStatus === "paid")) {
-        await sendRegistrationConfirmationEmail({ ...target, ...updates });
-      }
     } else if (useFirestore) {
       await updateRegistrationStatusAdmin(id, updates);
       const target = registrations.find((r) => r.id === id);

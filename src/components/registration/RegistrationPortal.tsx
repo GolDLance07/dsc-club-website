@@ -5,7 +5,6 @@ import {
   fetchSupabasePublicEvents,
   submitSupabaseRegistration,
 } from "@/lib/supabase";
-import { sendRegistrationConfirmationEmail } from "@/lib/email/brevo";
 import imageCompression from "browser-image-compression";
 import {
   submitRegistration,
@@ -360,7 +359,6 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
           paymentUtr: paymentUtr.trim() || undefined,
           paymentReceiptUrl: paymentReceiptUrl || undefined,
         });
-        await sendRegistrationConfirmationEmail(created, activeEvent);
         setSubmissionSuccess(created);
         return;
       }

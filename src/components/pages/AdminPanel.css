@@ -1,10 +1,110 @@
 .admin-page-container {
-  min-height: 100vh;
-  background: #080c14;
-  color: #f8fafc;
+  min-height: 75vh;
+  background: transparent;
+  color: #0f172a;
   font-family: var(--font-sans, system-ui, sans-serif);
-  /* The site navbar is sticky (in flow), so no extra offset is needed for it here. */
-  padding: 32px 24px 60px 24px;
+  padding: 16px 0 60px 0;
+}
+
+/* Harmonize dark-styled admin subviews with the main White & Blue website theme */
+.admin-page-container :is(.bg-slate-900, .bg-slate-900\/90, .bg-slate-900\/80, .bg-slate-900\/60) {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+}
+
+.admin-page-container :is(.bg-slate-950, .bg-slate-950\/80, .bg-slate-950\/70, .bg-slate-950\/60) {
+  background-color: #f8fafc !important;
+  border-color: #e2e8f0 !important;
+}
+
+.admin-page-container :is(.bg-white\/5, .bg-white\/10) {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+.admin-page-container :is(.border-white\/10, .border-white\/15, .border-white\/5, .border-white\/20) {
+  border-color: #e2e8f0 !important;
+}
+
+.admin-page-container :is(.divide-white\/5, .divide-white\/10) > :not(:last-child) {
+  border-color: #e2e8f0 !important;
+}
+
+.admin-page-container :is(.text-white, .text-slate-100, .text-slate-200) {
+  color: #0f172a !important;
+}
+
+.admin-page-container :is(.text-slate-300, .text-slate-400) {
+  color: #475569 !important;
+}
+
+.admin-page-container .text-slate-500 {
+  color: #64748b !important;
+}
+
+.admin-page-container :is(.text-cyan-400, .text-cyan-300) {
+  color: #0052cc !important;
+}
+
+.admin-page-container .bg-cyan-500 {
+  background-color: #0052cc !important;
+  color: #ffffff !important;
+}
+
+.admin-page-container .bg-cyan-500:hover {
+  background-color: #1d4ed8 !important;
+}
+
+.admin-page-container :is(.bg-cyan-500\/10, .bg-cyan-500\/15, .bg-cyan-500\/20) {
+  background-color: #eff6ff !important;
+  border-color: #bfdbfe !important;
+  color: #0052cc !important;
+}
+
+.admin-page-container :is(.text-emerald-300, .text-emerald-400) {
+  color: #047857 !important;
+}
+
+.admin-page-container :is(.bg-emerald-500\/10, .bg-emerald-500\/15, .bg-emerald-500\/20) {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+}
+
+.admin-page-container :is(.text-rose-300, .text-rose-400) {
+  color: #be123c !important;
+}
+
+.admin-page-container :is(.bg-rose-500\/10, .bg-rose-500\/20) {
+  background-color: #fff1f2 !important;
+  border-color: #fecdd3 !important;
+}
+
+.admin-page-container :is(.text-amber-200, .text-amber-300, .text-amber-400) {
+  color: #b45309 !important;
+}
+
+.admin-page-container :is(.bg-amber-500\/5, .bg-amber-500\/10, .bg-amber-500\/20) {
+  background-color: #fffbeb !important;
+  border-color: #fde68a !important;
+}
+
+.admin-page-container :is(.text-purple-300, .text-purple-400) {
+  color: #6d28d9 !important;
+}
+
+.admin-page-container :is(input, select, textarea) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+.admin-page-container :is(input, select, textarea)::placeholder {
+  color: #94a3b8 !important;
+}
+
+.admin-page-container :is(input, select, textarea):focus {
+  border-color: #0052cc !important;
 }
 
 @media (max-width: 640px) {

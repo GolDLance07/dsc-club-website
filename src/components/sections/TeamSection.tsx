@@ -1,6 +1,8 @@
-import React, { useState, useMemo, useEffect } from "react";
-import { Search, Users, ArrowRight, RefreshCw, Linkedin, Github } from "lucide-react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import { Search, Users, ArrowRight, RefreshCw, Linkedin, Github, X } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { ModalPortal } from "@/components/ui/modal-portal";
+import { useDialogBehavior } from "@/hooks/useDialogBehavior";
 import {
   isSupabaseConfigured,
   fetchSupabaseMembers,
@@ -178,6 +180,11 @@ export const TeamSection: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(supabaseEnabled);
   const [activeGroup, setActiveGroup] = useState<string>("Panel");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null);
+  const spotlightRef = useRef<HTMLDivElement>(null);
+  useDialogBehavior(Boolean(selectedMember), spotlightRef, {
+    onClose: () => setSelectedMember(null),
+  });
 
   useEffect(() => {
     if (!supabaseEnabled) return;
@@ -320,7 +327,16 @@ export const TeamSection: React.FC = () => {
             return (
               <div
                 key={`${m.group}-${m.name}-${m.role}`}
-                className="group relative rounded-3xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_14px_38px_rgba(0,82,204,0.10)] hover:-translate-y-1 transition-all duration-300 ease-out"
+                onClick={() => setSelectedMember(m)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedMember(m);
+                  }
+                }}
+                className="group relative rounded-3xl border border-slate-200 bg-white overflow-hidden flex flex-col justify-between hover:border-blue-500 hover:shadow-[0_14px_38px_rgba(0,82,204,0.10)] hover:-translate-y-1 transition-all duration-300 ease-out cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0052cc]"
               >
                 {/* Large Portrait Photo Area (object-contain so full photo is visible on mobile without cropping) */}
                 <div className="relative h-64 sm:h-60 w-full bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 border-b border-slate-100 overflow-hidden flex items-center justify-center p-2">
@@ -429,6 +445,111 @@ export const TeamSection: React.FC = () => {
           <ArrowRight className="size-3.5" />
         </Link>
       </div>
+
+      {/* Member Spotlight Modal */}
+      {selectedMember && (
+        <ModalPortal>
+          <div
+            data-lenis-prevent
+            className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overscroll-contain"
+            onClick={() => setSelectedMember(null)}
+          >
+            <div
+              ref={spotlightRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="spotlight-member-name"
+              tabIndex={-1}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white shadow-2xl overflow-hidden focus:outline-none"
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedMember(null)}
+                aria-label="Close member profile"
+                className="absolute top-4 right-4 z-10 p-2 rounded-full bg-white/90 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-white shadow-sm cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+
+              {/* Full-size uncropped photo */}
+              <div className="w-full max-h-80 bg-gradient-to-br from-blue-50 via-slate-50 to-indigo-50 border-b border-slate-200 flex items-center justify-center p-4">
+                {selectedMember.avatarUrl ? (
+                  <img
+                    src={selectedMember.avatarUrl}
+                    alt={selectedMember.name}
+                    className="max-h-72 w-auto object-contain rounded-2xl"
+                  />
+                ) : (
+                  <div className="py-10 flex flex-col items-center gap-2">
+                    <div className="size-24 rounded-2xl bg-white border border-blue-200 shadow-sm flex items-center justify-center font-display text-3xl font-black text-[#0052cc]">
+                      {selectedMember.name
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((w) => w[0]?.toUpperCase() || "")
+                        .join("") || "DSC"}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-6 sm:p-8 space-y-4">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest bg-blue-50 text-[#0052cc] border border-blue-200">
+                    {selectedMember.group}
+                  </span>
+                  {selectedMember.regNumber && (
+                    <span className="px-3 py-1 rounded-full text-[10px] font-mono bg-slate-100 text-slate-600">
+                      {selectedMember.regNumber}
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <h2 id="spotlight-member-name" className="text-2xl font-display font-bold text-slate-900">
+                    {selectedMember.name}
+                  </h2>
+                  <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#0052cc] mt-1">
+                    {selectedMember.role}
+                  </p>
+                </div>
+
+                {selectedMember.bio && (
+                  <p className="text-sm text-slate-600 leading-relaxed">{selectedMember.bio}</p>
+                )}
+
+                {(selectedMember.linkedinUrl || selectedMember.githubUrl) && (
+                  <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-3">
+                    {selectedMember.linkedinUrl && (
+                      <a
+                        href={selectedMember.linkedinUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 text-[#0052cc] border border-blue-200 text-xs font-mono font-bold hover:bg-blue-100 transition-colors"
+                      >
+                        <Linkedin className="size-3.5" />
+                        <span>LinkedIn</span>
+                      </a>
+                    )}
+                    {selectedMember.githubUrl && (
+                      <a
+                        href={selectedMember.githubUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 text-xs font-mono font-bold hover:bg-slate-200 transition-colors"
+                      >
+                        <Github className="size-3.5" />
+                        <span>GitHub</span>
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </ModalPortal>
+      )}
     </section>
   );
 };

@@ -166,6 +166,28 @@ CREATE TABLE IF NOT EXISTS public.registrations (
 CREATE INDEX IF NOT EXISTS idx_registrations_event ON public.registrations (event_id);
 CREATE INDEX IF NOT EXISTS idx_registrations_email ON public.registrations (lower(email));
 
+-- Automatically increment events.current_registrations on new registration
+CREATE OR REPLACE FUNCTION public.increment_event_registrations()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.events
+  SET current_registrations = COALESCE(current_registrations, 0) + 1,
+      updated_at = now()
+  WHERE id = NEW.event_id;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_increment_event_registrations ON public.registrations;
+CREATE TRIGGER trg_increment_event_registrations
+  AFTER INSERT ON public.registrations
+  FOR EACH ROW
+  EXECUTE FUNCTION public.increment_event_registrations();
+
 -- ============================================================================
 -- 6. HIRING & RECRUITMENT APPLICATIONS (Coordinated with public.teams)
 -- ============================================================================

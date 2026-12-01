@@ -125,6 +125,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
   // Submission State
   const [submitting, setSubmitting] = useState(false);
   const [submissionSuccess, setSubmissionSuccess] = useState<RegistrationRecord | null>(null);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   // Countdown State
@@ -661,6 +662,19 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
                 >
                   {isPaidEvent ? `Registration Fee: ₹${activeFee}` : "Free Admission"}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const shareUrl = `${window.location.origin}/register/${activeEvent.slug || activeEvent.id}`;
+                    navigator.clipboard.writeText(shareUrl);
+                    setCopiedShareLink(true);
+                    setTimeout(() => setCopiedShareLink(false), 2500);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-[#0052cc] border border-slate-200 transition-colors cursor-pointer"
+                >
+                  <Share2 className="size-3" />
+                  <span>{copiedShareLink ? "Link Copied!" : "Copy Event Link"}</span>
+                </button>
               </div>
 
               <h1 className="text-2xl md:text-3xl font-display font-bold text-slate-900 mb-3">

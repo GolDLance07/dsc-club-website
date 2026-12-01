@@ -148,32 +148,51 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
     await fetchData();
   };
 
+  const buildExportRows = () => {
+    return filtered.flatMap((r) => {
+      const members = [
+        {
+          role: (r.teamMembers?.length ?? 0) > 0 ? "Member 1 (Primary)" : "Participant",
+          fullName: r.fullName,
+          regNumber: r.regNumber,
+          email: r.email,
+          phone: r.phone,
+          residenceType: r.residenceType,
+        },
+        ...(r.teamMembers ?? []).map((m, idx) => ({
+          role: `Member ${idx + 2}`,
+          fullName: m.fullName,
+          regNumber: m.regNumber,
+          email: m.email,
+          phone: m.phone,
+          residenceType: m.residenceType,
+        })),
+      ];
+
+      return members.map((member) => ({
+        "Registration ID": r.registrationId,
+        "Event Title": r.eventTitle,
+        "Team Name": r.teamName || "Individual",
+        "Total Members": r.teamSize || members.length,
+        Role: member.role,
+        "Full Name": member.fullName,
+        "Reg / Roll No": member.regNumber,
+        Email: member.email,
+        Phone: member.phone,
+        Residence: member.residenceType,
+        "Total Amount": r.paymentAmount,
+        "Payment Status": r.paymentStatus.toUpperCase(),
+        "Payment UTR": r.paymentUtr || "N/A",
+        "Payment Receipt URL": r.paymentReceiptUrl || "N/A",
+        "Registration Status": r.registrationStatus.toUpperCase(),
+        "Registered At": new Date(r.registeredAt).toLocaleString(),
+      }));
+    });
+  };
+
   // Export Excel (.xlsx)
   const handleExportExcel = () => {
-    const dataToExport = filtered.map((r) => ({
-      "Registration ID": r.registrationId,
-      "Event Title": r.eventTitle,
-      Type: r.regType.toUpperCase(),
-      "Full Name": r.fullName,
-      "Roll Number": r.regNumber,
-      Email: r.email,
-      Phone: r.phone,
-      Branch: r.branch,
-      Year: r.yearSemester,
-      Department: r.department,
-      Residence: r.residenceType,
-      "Team Name": r.teamName || "N/A",
-      "Team Size": r.teamSize || 1,
-      "Payment Amount": r.paymentAmount,
-      "Payment Status": r.paymentStatus.toUpperCase(),
-      "Payment UTR": r.paymentUtr || "N/A",
-      "Razorpay Order ID": r.razorpayOrderId || "N/A",
-      "Razorpay Payment ID": r.razorpayPaymentId || "N/A",
-      "Payment Method": r.paymentMethod || "N/A",
-      "Registration Status": r.registrationStatus.toUpperCase(),
-      "Registered At": new Date(r.registeredAt).toLocaleString(),
-    }));
-
+    const dataToExport = buildExportRows();
     const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Registrations");
@@ -185,50 +204,25 @@ export const RegistrationsAdminView: React.FC<RegistrationsAdminViewProps> = ({
 
   // Export CSV
   const handleExportCsv = () => {
-    const headers = [
-      "Reg ID",
-      "Event",
-      "Type",
-      "Name",
-      "Roll No",
-      "Email",
-      "Phone",
-      "Branch",
-      "Residence",
-      "Team Name",
-      "Pay Status",
-      "UTR",
-      "Razorpay Payment ID",
-      "Status",
-      "Date",
-    ];
+    const dataToExport = buildExportRows();
+    if (dataToExport.length === 0) return;
 
-    const rows = filtered.map((r) => [
-      r.registrationId,
-      `"${r.eventTitle}"`,
-      r.regType,
-      `"${r.fullName}"`,
-      r.regNumber,
-      r.email,
-      r.phone,
-      `"${r.branch}"`,
-      r.residenceType,
-      `"${r.teamName || ""}"`,
-      r.paymentStatus,
-      r.paymentUtr || "",
-      r.razorpayPaymentId || "",
-      r.registrationStatus,
-      `"${new Date(r.registeredAt).toLocaleDateString()}"`,
-    ]);
+    const headers = Object.keys(dataToExport[0]!);
+    const escapeCsv = (val: unknown) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = dataToExport.map((row) =>
+      headers.map((h) => escapeCsv(row[h as keyof typeof row])).join(","),
+    );
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
-    const encoded = encodeURI(csvContent);
+    const csvContent = [headers.map(escapeCsv).join(","), ...rows].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encoded);
-    link.setAttribute("download", `DSC_Registrations_${Date.now()}.csv`);
+    link.setAttribute("href", url);
+    link.setAttribute("download", `DSC_Registrations_${new Date().toISOString().split("T")[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   if (loading) {

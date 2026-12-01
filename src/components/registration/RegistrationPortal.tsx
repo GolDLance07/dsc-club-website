@@ -662,7 +662,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
                       : "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   }`}
                 >
-                  {isPaidEvent ? `Registration Fee: ₹${activeFee}` : "Free Admission"}
+                  {isPaidEvent ? `Registration Fee: ₹${activeFee} / person` : "Free Admission"}
                 </span>
                 <button
                   type="button"
@@ -912,50 +912,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
               />
             </div>
 
-            <div>
-              <label className="text-xs text-slate-700 block mb-1.5 font-medium">Branch / Degree *</label>
-              <select
-                value={branch}
-                onChange={(e) => setBranch(e.target.value)}
-                className="w-full bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-xs transition-all"
-              >
-                {BRANCH_OPTIONS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-xs text-slate-700 block mb-1.5 font-medium">Academic Year / Sem *</label>
-              <select
-                value={yearSemester}
-                onChange={(e) => setYearSemester(e.target.value)}
-                className="w-full bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-xs transition-all"
-              >
-                {YEAR_OPTIONS.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-xs text-slate-700 block mb-1.5 font-medium">School / Department</label>
-              <select
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className="w-full bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-xs transition-all"
-              >
-                <option value="SCSE">SCSE (Computer Science & Engineering)</option>
-                <option value="SASL">SASL (Applied Sciences & Languages)</option>
-                <option value="SEEE">SEEE (Electrical & Electronics)</option>
-                <option value="SMEC">SMEC (Mechanical & Civil)</option>
-                <option value="VBS">VBS (Business School)</option>
-              </select>
-            </div>
+            {/* Residence Status (Hosteller / Day Scholar) */}
 
             <div>
               <label className="text-xs text-slate-700 block mb-1.5 font-medium">Residence Status (Logistics) *</label>
@@ -1090,20 +1047,7 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
                         required
                       />
                     </div>
-                    <div>
-                      <label className="text-[11px] text-slate-600 block mb-1 font-medium">Branch</label>
-                      <select
-                        value={member.branch}
-                        onChange={(e) => handleTeammateChange(idx, "branch", e.target.value)}
-                        className="w-full bg-white border border-slate-200 text-slate-900 rounded-lg px-3 py-2 text-xs focus:border-blue-600 focus:outline-none shadow-xs"
-                      >
-                        {BRANCH_OPTIONS.map((b) => (
-                          <option key={b} value={b}>
-                            {b}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+
                     <div>
                       <label className="text-[11px] text-slate-600 block mb-1 font-medium">Residence</label>
                       <select

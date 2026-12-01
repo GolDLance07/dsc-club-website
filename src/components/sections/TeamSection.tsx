@@ -272,8 +272,8 @@ export const TeamSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter Tabs Slider */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-10 scrollbar-none">
+      {/* Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-2.5 mb-10">
         {liveTabs.map((g) => {
           const count =
             g === "All Members"

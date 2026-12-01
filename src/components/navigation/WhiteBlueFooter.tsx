@@ -1,6 +1,5 @@
 import React from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowUp, MapPin, Terminal, Cpu, Database, Mail } from "lucide-react";
+import { ArrowUp, MapPin, Terminal, Mail } from "lucide-react";
 
 export const WhiteBlueFooter: React.FC = () => {
   const scrollToTop = () => {
@@ -8,12 +7,11 @@ export const WhiteBlueFooter: React.FC = () => {
   };
 
   return (
-    <footer className="w-full bg-[#f8fafc] text-slate-900 border-t-2 border-slate-200 py-16 px-4 sm:px-8 select-none">
-      <div className="max-w-7xl mx-auto space-y-12">
-        {/* Main Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-          {/* Col 1: Brand & Charter */}
-          <div className="md:col-span-5 space-y-4">
+    <footer className="w-full bg-[#f8fafc] text-slate-900 border-t-2 border-slate-200 py-14 px-4 sm:px-8 select-none">
+      <div className="max-w-7xl mx-auto space-y-10">
+        {/* Main Brand & Contact Row */}
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
+          <div className="space-y-3 max-w-xl">
             <div className="flex items-center gap-3">
               <img
                 src="/DSClogo.png"
@@ -30,94 +28,29 @@ export const WhiteBlueFooter: React.FC = () => {
               </div>
             </div>
 
-            <p className="text-xs sm:text-sm text-slate-600 font-sans leading-relaxed max-w-sm">
-              Turning raw computational curiosities into production neural models, distributed data
-              pipelines, and open-source intelligence.
+            <p className="text-xs sm:text-sm text-slate-600 font-sans leading-relaxed">
+              The official Data Science Club of VIT Bhopal University — workshops, hackathons,
+              projects, and community initiatives across campus.
             </p>
+          </div>
 
-            <div className="pt-2 font-mono text-xs text-slate-500 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <MapPin className="size-3.5 text-blue-600 shrink-0" />
-                <span>Bhopal-Indore Highway, Kothrikalan, Sehore, MP — 466114</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Terminal className="size-3.5 text-blue-600 shrink-0" />
-                <span>CENTRAL INDIA&apos;S PREMIER STUDENT ML SOCIETY // EST. 2019</span>
-              </div>
+          <div className="font-mono text-xs text-slate-600 space-y-2">
+            <div className="flex items-center gap-2">
+              <MapPin className="size-3.5 text-blue-600 shrink-0" />
+              <span>Bhopal-Indore Highway, Kothrikalan, Sehore, MP — 466114</span>
             </div>
-          </div>
-
-          {/* Col 2: Navigation Links */}
-          <div className="md:col-span-3 space-y-3 font-mono text-xs">
-            <span className="text-slate-400 uppercase tracking-widest font-bold block mb-2">
-              NAVIGATION
-            </span>
-            <ul className="space-y-2.5 text-slate-600">
-              <li>
-                <Link to="/" className="hover:text-blue-600 transition-colors">
-                  Home // Platform
-                </Link>
-              </li>
-              <li>
-                <Link to="/about" className="hover:text-blue-600 transition-colors">
-                  About // Philosophy
-                </Link>
-              </li>
-              <li>
-                <Link to="/events" className="hover:text-blue-600 transition-colors">
-                  Events & Hackathons
-                </Link>
-              </li>
-              <li>
-                <Link to="/gallery" className="hover:text-blue-600 transition-colors">
-                  Visual Dossier Gallery
-                </Link>
-              </li>
-              <li>
-                <Link to="/members" className="hover:text-blue-600 transition-colors">
-                  Members & Mentors
-                </Link>
-              </li>
-              <li>
-                <Link to="/join" className="hover:text-blue-600 transition-colors">
-                  Join Core Team
-                </Link>
-              </li>
-              <li>
-                <Link to="/register" className="hover:text-blue-600 transition-colors">
-                  Event Registration
-                </Link>
-              </li>
-              <li>
-                <Link to="/admin" className="hover:text-blue-600 transition-colors text-slate-400">
-                  Admin Dashboard
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Col 3: Research Divisions */}
-          <div className="md:col-span-4 space-y-3 font-mono text-xs">
-            <span className="text-slate-400 uppercase tracking-widest font-bold block mb-2">
-              TECHNICAL DIVISIONS
-            </span>
-            <div className="space-y-2 text-slate-700">
-              <div className="border border-slate-200 bg-white p-3 rounded-xl shadow-xs">
-                <span className="text-blue-700 font-bold block">01 // Machine Learning</span>
-                <span className="text-[11px] text-slate-500">Neural Architectures & Generative AI</span>
-              </div>
-              <div className="border border-slate-200 bg-white p-3 rounded-xl shadow-xs">
-                <span className="text-blue-700 font-bold block">02 // Data Engineering</span>
-                <span className="text-[11px] text-slate-500">Distributed Pipelines & Big Data</span>
-              </div>
-              <div className="border border-slate-200 bg-white p-3 rounded-xl shadow-xs">
-                <span className="text-blue-700 font-bold block">03 // Interactive Development</span>
-                <span className="text-[11px] text-slate-500">Next-Gen Web & Computational Interfaces</span>
-              </div>
-              <div className="border border-slate-200 bg-white p-3 rounded-xl shadow-xs">
-                <span className="text-blue-700 font-bold block">04 // Analytics Depth</span>
-                <span className="text-[11px] text-slate-500">Statistical Inferences & Predictive Modeling</span>
-              </div>
+            <div className="flex items-center gap-2">
+              <Mail className="size-3.5 text-blue-600 shrink-0" />
+              <a
+                href="mailto:dsc.vitb@vitbhopal.ac.in"
+                className="hover:text-blue-600 transition-colors"
+              >
+                dsc.vitb@vitbhopal.ac.in
+              </a>
+            </div>
+            <div className="flex items-center gap-2 text-slate-500">
+              <Terminal className="size-3.5 text-blue-600 shrink-0" />
+              <span>CENTRAL INDIA&apos;S PREMIER STUDENT DATA SCIENCE SOCIETY // EST. 2019</span>
             </div>
           </div>
         </div>
@@ -128,16 +61,14 @@ export const WhiteBlueFooter: React.FC = () => {
             © {new Date().getFullYear()} DATA SCIENCE CLUB VIT BHOPAL. ALL RIGHTS RESERVED.
           </div>
 
-          <div className="flex items-center gap-6">
-            <button
-              type="button"
-              onClick={scrollToTop}
-              className="inline-flex items-center gap-1.5 text-blue-600 font-bold hover:text-blue-800 transition-colors cursor-pointer"
-            >
-              <span>BACK TO TOP</span>
-              <ArrowUp className="size-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={scrollToTop}
+            className="inline-flex items-center gap-1.5 text-blue-600 font-bold hover:text-blue-800 transition-colors cursor-pointer"
+          >
+            <span>BACK TO TOP</span>
+            <ArrowUp className="size-3.5" />
+          </button>
         </div>
       </div>
     </footer>

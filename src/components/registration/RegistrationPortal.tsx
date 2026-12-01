@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { getPublishedEvents } from "@/lib/firebase/events";
 import {
   isSupabaseConfigured,
@@ -34,6 +35,8 @@ import {
   Share2,
   Printer,
   ShieldCheck,
+  LogIn,
+  LogOut,
   ArrowRight,
   RefreshCw,
   CreditCard,
@@ -70,6 +73,7 @@ const feeOf = (evt: CentralizedClubEvent | null | undefined): number =>
   evt && typeof evt.registrationFee === "number" && evt.registrationFee > 0 ? evt.registrationFee : 0;
 
 export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialEventId }) => {
+  const { user, loading: authLoading, error: authError, signInWithGoogle, signOut } = useAuth();
   const [events, setEvents] = useState<CentralizedClubEvent[]>([]);
   const [selectedEventId, setSelectedEventId] = useState<string>(initialEventId || "");
   const [loading, setLoading] = useState(true);
@@ -109,12 +113,15 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
     },
   ]);
 
-  // OTP Verification State
-  const [generatedOtp, setGeneratedOtp] = useState<string>("");
-  const [enteredOtp, setEnteredOtp] = useState<string>("");
-  const [isOtpSent, setIsOtpSent] = useState<boolean>(false);
-  const [isOtpVerified, setIsOtpVerified] = useState<boolean>(false);
-  const [otpNotice, setOtpNotice] = useState<string>("");
+  // Pre-fill identity from signed-in Google account
+  useEffect(() => {
+    if (user?.email) {
+      setEmail((prev) => prev || user.email || "");
+    }
+    if (user?.displayName) {
+      setFullName((prev) => prev || user.displayName || "");
+    }
+  }, [user]);
 
   // Payment State
   const [paymentNotice, setPaymentNotice] = useState<string>("");
@@ -231,29 +238,6 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
     return new Date(activeEvent.registrationDeadline).getTime() <= Date.now();
   }, [activeEvent]);
 
-  // OTP handlers
-  const handleSendOtp = () => {
-    if (!email.trim() || !email.includes("@")) {
-      setErrorMessage("Please enter a valid university email to receive your OTP.");
-      return;
-    }
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    setGeneratedOtp(code);
-    setIsOtpSent(true);
-    setErrorMessage("");
-    setOtpNotice(`🔐 Verification code: ${code} has been dispatched to ${email}. (Expires in 5 minutes)`);
-  };
-
-  const handleVerifyOtp = () => {
-    if (enteredOtp.trim() === generatedOtp.trim() && generatedOtp !== "") {
-      setIsOtpVerified(true);
-      setOtpNotice("✅ Email address verified successfully!");
-      setErrorMessage("");
-    } else {
-      setErrorMessage("Incorrect OTP code. Please enter the 6-digit code provided.");
-    }
-  };
-
   const activeFee = feeOf(activeEvent);
   const participantCount = regType === "team" ? Math.max(2, teamSize) : 1;
   const totalPayable = activeFee * participantCount;
@@ -312,11 +296,6 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
 
     if (!fullName.trim() || !regNumber.trim() || !email.trim() || !phone.trim()) {
       setErrorMessage("Please fill all required student identity fields.");
-      return;
-    }
-
-    if (!isOtpVerified) {
-      setErrorMessage("Please verify your email with the 6-digit OTP code before proceeding.");
       return;
     }
 
@@ -427,23 +406,63 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
 
   const handleResetForAnother = () => {
     setSubmissionSuccess(null);
-    setIsOtpVerified(false);
-    setIsOtpSent(false);
-    setEnteredOtp("");
-    setGeneratedOtp("");
     setPaymentNotice("");
-    setFullName("");
+    setFullName(user?.displayName || "");
     setRegNumber("");
-    setEmail("");
+    setEmail(user?.email || "");
     setPhone("");
   };
 
-  if (loading) {
+  if (loading || authLoading) {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
         <div className="flex items-center gap-3 text-blue-600 font-mono">
           <RefreshCw className="size-5 animate-spin" />
-          <span>Synchronizing Event Registrations...</span>
+          <span>{authLoading ? "Checking login session..." : "Synchronizing Event Registrations..."}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-12 animate-fadeIn">
+        <div className="glass-card rounded-3xl p-7 md:p-9 border border-slate-200 bg-white shadow-lg text-center space-y-5">
+          <div className="inline-flex size-14 items-center justify-center rounded-2xl bg-blue-50 border border-blue-200 text-[#0052cc] mx-auto shadow-xs">
+            <LogIn className="size-7" />
+          </div>
+
+          <div className="space-y-2">
+            <span className="text-[11px] font-mono uppercase tracking-widest text-[#0052cc] font-bold">
+              Event Registration Portal
+            </span>
+            <h2 className="text-2xl font-display font-bold text-slate-900">
+              Sign in to Register
+            </h2>
+            {activeEvent && (
+              <p className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 inline-block">
+                {activeEvent.title}
+              </p>
+            )}
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Sign in with your Google account first to access event registration. Your email is verified automatically — no OTP needed.
+            </p>
+          </div>
+
+          {authError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {authError}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void signInWithGoogle()}
+            className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-xl bg-[#0052cc] text-white font-bold text-sm hover:bg-blue-700 transition-all shadow-md hover:shadow-lg cursor-pointer"
+          >
+            <LogIn className="size-4" />
+            <span>Continue with Google</span>
+          </button>
         </div>
       </div>
     );
@@ -623,27 +642,42 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
           </h2>
         </div>
 
-        {/* Event Quick Switcher */}
-        {events.length > 1 && (
-          <div className="flex items-center gap-2">
-            <label className="text-xs text-slate-600 font-medium whitespace-nowrap">Select Sprint:</label>
-            <select
-              value={activeEvent?.id}
-              onChange={(e) => {
-                setSelectedEventId(e.target.value);
-                setIsOtpVerified(false);
-                setIsOtpSent(false);
-              }}
-              className="bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2 text-xs font-medium focus:border-blue-600 focus:outline-none shadow-xs"
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Signed-in account pill */}
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+            <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
+            <span className="max-w-[180px] truncate">{user.email}</span>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-rose-600 cursor-pointer"
+              title="Switch account"
             >
-              {events.map((evt) => (
-                <option key={evt.id} value={evt.id}>
-                  {evt.title} ({feeOf(evt) > 0 ? `₹${feeOf(evt)}` : "FREE"})
-                </option>
-              ))}
-            </select>
+              <LogOut className="size-3" />
+              Switch
+            </button>
           </div>
-        )}
+
+          {/* Event Quick Switcher */}
+          {events.length > 1 && (
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-slate-600 font-medium whitespace-nowrap">Select Sprint:</label>
+              <select
+                value={activeEvent?.id}
+                onChange={(e) => {
+                  setSelectedEventId(e.target.value);
+                }}
+                className="bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2 text-xs font-medium focus:border-blue-600 focus:outline-none shadow-xs"
+              >
+                {events.map((evt) => (
+                  <option key={evt.id} value={evt.id}>
+                    {evt.title} ({feeOf(evt) > 0 ? `₹${feeOf(evt)}` : "FREE"})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Active Event Banner & Stats */}
@@ -873,31 +907,15 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
             </div>
 
             <div>
-              <label className="text-xs text-slate-700 block mb-1.5 font-medium">Official University Email *</label>
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  placeholder="student.24bai@vitbhopal.ac.in"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setIsOtpVerified(false);
-                    setIsOtpSent(false);
-                  }}
-                  disabled={isOtpVerified}
-                  className="flex-1 bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none disabled:bg-slate-50 disabled:opacity-75 shadow-xs transition-all"
-                  required
-                />
-                {!isOtpVerified && (
-                  <button
-                    type="button"
-                    onClick={handleSendOtp}
-                    className="px-4 py-2.5 rounded-xl bg-blue-50 text-[#0052cc] border border-blue-200 text-xs font-semibold hover:bg-blue-100 whitespace-nowrap cursor-pointer transition-colors shadow-xs"
-                  >
-                    {isOtpSent ? "Resend Code" : "Send OTP"}
-                  </button>
-                )}
-              </div>
+              <label className="text-xs text-slate-700 block mb-1.5 font-medium">Email ID *</label>
+              <input
+                type="email"
+                placeholder="student.24bai@vitbhopal.ac.in"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-white border border-slate-200 text-slate-900 rounded-xl px-4 py-2.5 text-xs focus:border-blue-600 focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-xs transition-all"
+                required
+              />
             </div>
 
             <div>
@@ -942,46 +960,6 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
               </div>
             </div>
           </div>
-
-          {/* OTP Verification Interactive Drawer */}
-          {isOtpSent && !isOtpVerified && (
-            <div className="mt-4 p-4 rounded-2xl bg-blue-50/70 border border-blue-200 animate-fadeIn">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#0052cc] mb-2">
-                <ShieldCheck className="size-4" /> Enter 6-Digit Email Verification Code
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <input
-                  type="text"
-                  maxLength={6}
-                  placeholder="e.g. 481902"
-                  value={enteredOtp}
-                  onChange={(e) => setEnteredOtp(e.target.value.replace(/\D/g, ""))}
-                  className="bg-white border border-slate-300 text-slate-900 font-mono text-center tracking-widest text-lg rounded-xl px-4 py-2 focus:border-blue-600 focus:outline-none shadow-xs"
-                />
-                <button
-                  type="button"
-                  onClick={handleVerifyOtp}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 transition-colors cursor-pointer shadow-sm"
-                >
-                  Verify Code
-                </button>
-              </div>
-              {otpNotice && (
-                <div className="mt-2.5 text-[11px] font-mono text-blue-700 flex items-center gap-1.5 font-semibold">
-                  <CheckCircle2 className="size-3.5 shrink-0" /> {otpNotice}
-                </div>
-              )}
-            </div>
-          )}
-
-          {isOtpVerified && (
-            <div className="mt-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2 font-medium">
-              <CheckCircle2 className="size-4 text-emerald-600" />
-              <span>
-                Email verified: <strong>{email}</strong>
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Step 3: Teammates Configuration (If Team) */}
@@ -1135,20 +1113,18 @@ export const RegistrationPortal: React.FC<RegistrationPortalProps> = ({ initialE
         {/* Submit Button */}
         <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-slate-600">
-            {!isOtpVerified ? (
-              <span className="text-amber-700 font-medium">⚠️ Verify email OTP before submitting</span>
-            ) : isCapacityFull && isPaidEvent ? (
+            {isCapacityFull && isPaidEvent ? (
               <span className="text-amber-700 font-medium">This event is sold out</span>
             ) : isCapacityFull ? (
               <span className="text-amber-700 font-medium">Submitting entry to Priority Waitlist</span>
             ) : (
-              <span className="text-emerald-700 font-medium">All checks completed — Ready to confirm</span>
+              <span className="text-emerald-700 font-medium">Signed in as {user.email} — Ready to register</span>
             )}
           </div>
 
           <button
             type="submit"
-            disabled={submitting || isDeadlinePassed || !isOtpVerified || (isPaidEvent && isCapacityFull)}
+            disabled={submitting || isDeadlinePassed || (isPaidEvent && isCapacityFull)}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-blue-600 text-white font-bold text-xs hover:bg-blue-700 transition-all shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {submitting ? (

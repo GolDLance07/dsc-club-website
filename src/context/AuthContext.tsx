@@ -153,7 +153,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (supabaseEnabled) {
         const supabase = getSupabaseClient();
         if (!supabase) throw new Error("Supabase is not configured.");
-        const targetPath = window.location.pathname === "/profile" ? "/profile" : "/admin";
+        const targetPath =
+          window.location.pathname.startsWith("/register") || window.location.pathname === "/profile"
+            ? `${window.location.pathname}${window.location.search}`
+            : "/admin";
         const { error: oauthErr } = await supabase.auth.signInWithOAuth({
           provider: "google",
           options: {

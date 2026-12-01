@@ -965,7 +965,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                         type="text"
                         required
                         disabled={isFaculty}
-                        placeholder="e.g. PyTorch Deep Learning Sprint"
+                        placeholder="e.g. Zenith 2.0 Hackathon"
                         value={formTitle}
                         onChange={(e) => handleTitleChange(e.target.value)}
                         className={INPUT_CLS}
@@ -981,7 +981,7 @@ export const EventsAdminView: React.FC<EventsAdminViewProps> = ({
                         type="text"
                         required
                         disabled={isFaculty || Boolean(editingEvent)}
-                        placeholder="pytorch-bootcamp-2026"
+                        placeholder="zenith-2-0"
                         value={formSlug}
                         onChange={(e) => setFormSlug(e.target.value)}
                         aria-describedby={editingEvent ? "evt-slug-hint" : undefined}

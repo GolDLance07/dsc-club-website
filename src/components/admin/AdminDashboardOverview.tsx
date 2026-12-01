@@ -5,6 +5,14 @@ import { getRecruitmentApplications } from "@/lib/firebase/recruitment";
 import { getFinanceSummary } from "@/lib/firebase/finance";
 import { getActivityLogs } from "@/lib/firebase/activity";
 import { isFirebaseConfigured } from "@/lib/firebase/config";
+import {
+  isSupabaseConfigured,
+  fetchSupabaseAdminEvents,
+  fetchSupabaseRegistrations,
+  fetchSupabaseHiringApplications,
+  fetchSupabaseMembers,
+  fetchSupabaseTeams,
+} from "@/lib/supabase";
 import { dataEngine } from "@/lib/data-engine";
 import type {
   CentralizedClubEvent,
@@ -40,17 +48,12 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
   const [events, setEvents] = useState<CentralizedClubEvent[]>([]);
   const [registrations, setRegistrations] = useState<RegistrationRecord[]>([]);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
-  const [treasury, setTreasury] = useState<{ overallClubReserves: number; totalTreasuryIncome: number; totalTreasuryExpense: number }>({
-    overallClubReserves: 0,
-    totalTreasuryIncome: 0,
-    totalTreasuryExpense: 0,
-  });
+  const [memberCount, setMemberCount] = useState<number>(0);
+  const [teamCount, setTeamCount] = useState<number>(0);
   const [recentLogs, setRecentLogs] = useState<ActivityLog[]>([]);
 
   useEffect(() => {
     const loadOverview = async () => {
-      // Registrations, finance and audit logs are readable only by Super Admin & Faculty (firestore.rules),
-      // so team leads skip them; each source fails independently instead of blanking the dashboard.
       const canSeeOversight = userRole === "super_admin" || userRole === "faculty_coordinator";
       const settle = async <T,>(p: Promise<T>, fallback: T): Promise<T> => {
         try {
@@ -61,7 +64,23 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
         }
       };
 
-      const [evts, regs, apps, summary, logs] = await Promise.all([
+      if (isSupabaseConfigured()) {
+        const [evts, regs, apps, members, teams] = await Promise.all([
+          settle(fetchSupabaseAdminEvents(userRole, leadDomain), [] as CentralizedClubEvent[]),
+          canSeeOversight ? settle(fetchSupabaseRegistrations(), [] as RegistrationRecord[]) : Promise.resolve([]),
+          settle(fetchSupabaseHiringApplications(), [] as ApplicationRecord[]),
+          settle(fetchSupabaseMembers({ activeOnly: true }), []),
+          settle(fetchSupabaseTeams({ activeOnly: true }), []),
+        ]);
+        setEvents(evts.filter((e) => e.status !== "archived"));
+        setRegistrations(regs);
+        setApplications(apps);
+        setMemberCount(members.length);
+        setTeamCount(teams.length);
+        return;
+      }
+
+      const [evts, regs, apps, logs] = await Promise.all([
         settle(getEventsForAdmin(userRole, leadDomain), [] as CentralizedClubEvent[]),
         canSeeOversight ? settle(getRegistrationsForAdmin(), [] as RegistrationRecord[]) : Promise.resolve([]),
         settle(
@@ -70,15 +89,11 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
             : dataEngine.getApplications(userRole === "team_lead" ? leadDomain : undefined),
           [] as ApplicationRecord[],
         ),
-        canSeeOversight
-          ? settle(getFinanceSummary(userRole), { overallClubReserves: 0, totalTreasuryIncome: 0, totalTreasuryExpense: 0, sheetsCount: 0, transactionsCount: 0 })
-          : Promise.resolve({ overallClubReserves: 0, totalTreasuryIncome: 0, totalTreasuryExpense: 0 }),
         canSeeOversight ? settle(getActivityLogs(5), [] as ActivityLog[]) : Promise.resolve([] as ActivityLog[]),
       ]);
       setEvents(evts.filter((e) => e.status !== "archived"));
       setRegistrations(regs);
       setApplications(apps);
-      setTreasury(summary);
       setRecentLogs(logs.slice(0, 5));
     };
     loadOverview();
@@ -89,7 +104,7 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
   return (
     <div className="space-y-6 text-left">
       {/* Welcome Banner */}
-      <div className="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-slate-900 via-cyan-950/40 to-slate-900 border border-white/10 relative overflow-hidden">
+      <div className="p-6 md:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm relative overflow-hidden">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-mono mb-2">
@@ -188,35 +203,35 @@ export const AdminDashboardOverview: React.FC<AdminDashboardOverviewProps> = ({
           <span className="text-[10px] text-slate-400">Scheduled on campus</span>
         </div>
 
-        {/* Treasury (Hidden from Team Lead) */}
+        {/* Club Roster & Teams */}
         {!isTeamLead ? (
           <div
-            onClick={() => onNavigateTab("finance")}
+            onClick={() => onNavigateTab("members")}
             className="p-5 rounded-2xl bg-white/5 border border-white/10 hover:border-cyan-500/40 cursor-pointer transition-all"
           >
             <div className="flex justify-between items-center mb-3">
               <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400">
-                Club Reserves Balance
+                Club Roster
               </span>
-              <Wallet className="size-4 text-amber-400" />
+              <Users className="size-4 text-cyan-400" />
             </div>
-            <div className="text-2xl font-bold font-mono text-emerald-400 mb-1">
-              ₹{treasury.overallClubReserves.toLocaleString("en-IN")}
+            <div className="text-2xl font-bold font-mono text-white mb-1">
+              {memberCount}
             </div>
             <span className="text-[10px] text-slate-400">
-              Inflow: ₹{treasury.totalTreasuryIncome.toLocaleString("en-IN")}
+              Across {teamCount} active teams
             </span>
           </div>
         ) : (
           <div className="p-5 rounded-2xl bg-slate-900/60 border border-white/5">
             <div className="flex justify-between items-center mb-3">
               <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500">
-                Domain Scope
+                Team Scope
               </span>
               <ShieldAlert className="size-4 text-slate-500" />
             </div>
             <div className="text-lg font-bold text-slate-300 mb-1">{leadDomain}</div>
-            <span className="text-[10px] text-slate-500">Finance access restricted to Super Admin</span>
+            <span className="text-[10px] text-slate-500">Scoped to your team</span>
           </div>
         )}
       </div>

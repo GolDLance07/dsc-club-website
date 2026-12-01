@@ -98,37 +98,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       let mounted = true;
-      supabase.auth.getSession().then(async ({ data }) => {
-        if (!mounted) return;
-        const sessionUser = data.session?.user;
-        if (sessionUser) {
-          setUser({
-            uid: sessionUser.id,
-            email: sessionUser.email ?? null,
-            displayName: (sessionUser.user_metadata?.["full_name"] as string) || sessionUser.email || null,
-          });
-          await loadSupabaseRole(sessionUser.email);
-        } else {
-          setUser(null);
-        }
-        if (mounted) setLoading(false);
-      });
+      let lastLoadedEmail = "";
 
-      const { data: listener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const syncSession = async (sessionUser: { id: string; email?: string | undefined; user_metadata?: Record<string, unknown> } | null | undefined) => {
         if (!mounted) return;
-        const sessionUser = session?.user;
         if (sessionUser) {
           setUser({
             uid: sessionUser.id,
             email: sessionUser.email ?? null,
             displayName: (sessionUser.user_metadata?.["full_name"] as string) || sessionUser.email || null,
           });
-          await loadSupabaseRole(sessionUser.email);
+          const emailKey = (sessionUser.email || "").toLowerCase();
+          if (emailKey && emailKey !== lastLoadedEmail) {
+            lastLoadedEmail = emailKey;
+            await Promise.race([
+              loadSupabaseRole(sessionUser.email),
+              new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+            ]);
+          }
         } else {
+          lastLoadedEmail = "";
           setUser(null);
           setClaims({ role: "member", leadDomain: "None", teamId: null, title: "Guest" });
         }
-        setLoading(false);
+        if (mounted) setLoading(false);
+      };
+
+      const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+        void syncSession(session?.user);
+      });
+
+      supabase.auth.getSession().then(({ data }) => {
+        void syncSession(data.session?.user);
       });
 
       return () => {
@@ -152,10 +153,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (supabaseEnabled) {
         const supabase = getSupabaseClient();
         if (!supabase) throw new Error("Supabase is not configured.");
+        const targetPath = window.location.pathname === "/profile" ? "/profile" : "/admin";
         const { error: oauthErr } = await supabase.auth.signInWithOAuth({
           provider: "google",
           options: {
-            redirectTo: `${window.location.origin}/admin`,
+            redirectTo: `${window.location.origin}${targetPath}`,
           },
         });
         if (oauthErr) throw new Error(oauthErr.message);

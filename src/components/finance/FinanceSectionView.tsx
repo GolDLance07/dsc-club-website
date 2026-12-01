@@ -114,7 +114,7 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
   // -------------------------------------------------------------
   const [sheets, setSheets] = useState<FinanceSheet[]>([]);
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
-  const [selectedSheetId, setSelectedSheetId] = useState<string>("all");
+  const [selectedSheetId, setSelectedSheetId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [typeFilter, setTypeFilter] = useState<"all" | "income" | "expense">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -153,8 +153,13 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
         setSheets(fetchedSheets);
         setTransactions(fetchedTxns);
         const firstSheet = fetchedSheets[0];
-        if (firstSheet && !formSheetId) {
-          setFormSheetId(firstSheet.id);
+        if (firstSheet) {
+          if (!selectedSheetId || selectedSheetId === "all") {
+            setSelectedSheetId(firstSheet.id);
+          }
+          if (!formSheetId) {
+            setFormSheetId(firstSheet.id);
+          }
         }
       } else {
         // Transactions are the ledger; sheet totals are derived from them.
@@ -410,7 +415,7 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
   return (
     <div className="space-y-6 text-left">
       {/* Top Banner & Oversight Notice */}
-      <div className="p-6 md:p-8 rounded-3xl bg-gradient-to-r from-slate-900 via-indigo-950/40 to-slate-900 border border-white/10 relative overflow-hidden">
+      <div className="p-6 md:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm relative overflow-hidden">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono mb-2">
@@ -461,29 +466,29 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
         )}
       </div>
 
-      {/* Primary KPI Metric Cards */}
+      {/* Primary KPI Metric Cards (Scoped to Selected Event or Consolidated All) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Overall Treasury Reserves */}
+        {/* Selected Event */}
         <div className="p-5 rounded-2xl bg-white/5 border border-white/10 relative overflow-hidden">
           <div className="flex justify-between items-center mb-2">
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400">
-              Total Club Reserves
+              Selected Event
             </span>
             <Building className="size-4 text-amber-400" />
           </div>
-          <div className={`text-2xl font-bold font-mono ${overallReserves >= 0 ? "text-emerald-400" : "text-rose-400"} mb-1`}>
-            ₹{overallReserves.toLocaleString("en-IN")}
+          <div className="text-lg font-bold font-display text-white mb-1 truncate">
+            {activeSheet ? activeSheet.eventTitle : "No Event Selected"}
           </div>
           <span className="text-[10px] text-slate-400 font-mono">
-            Across {sheets.length} event accounts
+            {filteredTransactions.length} event record{filteredTransactions.length === 1 ? "" : "s"}
           </span>
         </div>
 
-        {/* Selected Scope Inflow */}
+        {/* Event Inflow */}
         <div className="p-5 rounded-2xl bg-white/5 border border-white/10">
           <div className="flex justify-between items-center mb-2">
             <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400">
-              {selectedSheetId === "all" ? "Total Inflow (All)" : "Sheet Inflow"}
+              Event Inflow
             </span>
             <div className="size-6 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
               <TrendingUp className="size-3.5" />
@@ -550,18 +555,19 @@ const FinanceSectionContent: React.FC<FinanceSectionViewProps> = ({ userRole, ac
                 onChange={(e) => {
                   const val = e.target.value;
                   setSelectedSheetId(val);
-                  if (val !== "all") {
-                    setFormSheetId(val);
-                  }
+                  setFormSheetId(val);
                 }}
                 className="w-full appearance-none bg-slate-950 border border-cyan-500/40 text-white rounded-xl pl-3.5 pr-9 py-2.5 text-xs font-mono font-bold focus:border-cyan-400 focus:outline-none cursor-pointer"
               >
-                <option value="all">🌟 Consolidated Treasury (All Events)</option>
-                {sheets.map((sheet) => (
-                  <option key={sheet.id} value={sheet.id}>
-                    {sheet.eventTitle} — Net ₹{sheet.netBalance.toLocaleString("en-IN")}
-                  </option>
-                ))}
+                {sheets.length === 0 ? (
+                  <option value="">No events created yet</option>
+                ) : (
+                  sheets.map((sheet) => (
+                    <option key={sheet.id} value={sheet.id}>
+                      {sheet.eventTitle} — Net ₹{sheet.netBalance.toLocaleString("en-IN")}
+                    </option>
+                  ))
+                )}
               </select>
               <ChevronDown className="size-4 text-cyan-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
             </div>

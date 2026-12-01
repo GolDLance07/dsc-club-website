@@ -17,6 +17,7 @@ import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as HiringRouteImport } from './routes/hiring'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as MembersRouteImport } from './routes/members'
+import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RegisterEventIdRouteImport } from './routes/register.$eventId'
 
@@ -60,6 +61,11 @@ const MembersRoute = MembersRouteImport.update({
   path: '/members',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
@@ -80,6 +86,7 @@ export interface FileRoutesByFullPath {
   '/hiring': typeof HiringRoute
   '/join': typeof JoinRoute
   '/members': typeof MembersRoute
+  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRouteWithChildren
   '/register/$eventId': typeof RegisterEventIdRoute
 }
@@ -92,6 +99,7 @@ export interface FileRoutesByTo {
   '/hiring': typeof HiringRoute
   '/join': typeof JoinRoute
   '/members': typeof MembersRoute
+  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRouteWithChildren
   '/register/$eventId': typeof RegisterEventIdRoute
 }
@@ -105,6 +113,7 @@ export interface FileRoutesById {
   '/hiring': typeof HiringRoute
   '/join': typeof JoinRoute
   '/members': typeof MembersRoute
+  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRouteWithChildren
   '/register/$eventId': typeof RegisterEventIdRoute
 }
@@ -119,6 +128,7 @@ export interface FileRouteTypes {
     | '/hiring'
     | '/join'
     | '/members'
+    | '/profile'
     | '/register'
     | '/register/$eventId'
   fileRoutesByTo: FileRoutesByTo
@@ -131,6 +141,7 @@ export interface FileRouteTypes {
     | '/hiring'
     | '/join'
     | '/members'
+    | '/profile'
     | '/register'
     | '/register/$eventId'
   id:
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | '/hiring'
     | '/join'
     | '/members'
+    | '/profile'
     | '/register'
     | '/register/$eventId'
   fileRoutesById: FileRoutesById
@@ -156,6 +168,7 @@ export interface RootRouteChildren {
   HiringRoute: typeof HiringRoute
   JoinRoute: typeof JoinRoute
   MembersRoute: typeof MembersRoute
+  ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRouteWithChildren
 }
 
@@ -217,6 +230,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MembersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/register': {
       id: '/register'
       path: '/register'
@@ -255,6 +275,7 @@ const rootRouteChildren: RootRouteChildren = {
   HiringRoute: HiringRoute,
   JoinRoute: JoinRoute,
   MembersRoute: MembersRoute,
+  ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRouteWithChildren,
 }
 export const routeTree = rootRouteImport

@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { path: "/events", label: "Events" },
   { path: "/gallery", label: "Gallery" },
   { path: "/members", label: "Members" },
+  { path: "/profile", label: "Your Profile" },
   { path: "/join", label: "Join" },
   { path: "/register", label: "Register" },
 ];

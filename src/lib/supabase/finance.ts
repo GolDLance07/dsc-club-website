@@ -102,16 +102,6 @@ export async function fetchSupabaseFinanceSheets(): Promise<FinanceSheet[]> {
 
   const sheetMap = new Map<string, FinanceSheet>();
 
-  sheetMap.set("general_treasury", {
-    id: "general_treasury",
-    eventId: "general_treasury",
-    eventTitle: "General Club Treasury",
-    totalIncome: 0,
-    totalExpense: 0,
-    netBalance: 0,
-    lastUpdated: new Date().toISOString(),
-  });
-
   for (const evt of eventsRes.data as Array<{ id: string; title: string; updated_at: string }>) {
     sheetMap.set(evt.id, {
       id: evt.id,

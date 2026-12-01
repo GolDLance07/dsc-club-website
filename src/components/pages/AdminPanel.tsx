@@ -272,18 +272,18 @@ export const AdminPanel: React.FC = () => {
 
   const tabClass = (id: string, variant: "default" | "faculty" = "default") => {
     const base =
-      "shrink-0 whitespace-nowrap px-4 py-2 rounded-full font-mono text-xs font-bold flex items-center gap-2 transition-all cursor-pointer border focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0052cc]";
+      "shrink-0 whitespace-nowrap px-3.5 py-2.5 text-xs font-mono font-bold flex items-center gap-2 transition-all cursor-pointer border-b-2 -mb-px rounded-t-lg focus:outline-none";
     if (variant === "faculty") {
       return `${base} ${
         activeTab === id
-          ? "bg-purple-600 text-white border-purple-600 shadow-sm"
-          : "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100"
+          ? "border-purple-600 text-purple-700 bg-purple-50/70"
+          : "border-transparent text-slate-600 hover:text-purple-700 hover:bg-purple-50/40"
       }`;
     }
     return `${base} ${
       activeTab === id
-        ? "bg-[#0052cc] text-white border-[#0052cc] shadow-sm"
-        : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900"
+        ? "border-[#0052cc] text-[#0052cc] bg-blue-50/60"
+        : "border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
     }`;
   };
 
@@ -336,10 +336,10 @@ export const AdminPanel: React.FC = () => {
         </div>
       </div>
 
-      {/* Role-Aware Tab Navigation */}
+      {/* Role-Aware Horizontal Admin Navbar */}
       <nav
         aria-label="Management panel sections"
-        className="-mx-4 px-4 md:mx-0 md:px-0 flex flex-nowrap md:flex-wrap gap-2 overflow-x-auto overscroll-x-contain border-b border-white/10 pb-3 mb-8 [scrollbar-width:thin]"
+        className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 mb-8 [scrollbar-width:thin]"
       >
         {/* Dashboard */}
         <button

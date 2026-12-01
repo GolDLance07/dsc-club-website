@@ -8,6 +8,7 @@
  */
 
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
+import { isSupabaseConfigured } from "@/lib/supabase/client";
 
 export interface FirebaseClientConfig {
   apiKey: string;
@@ -55,7 +56,7 @@ export function getFirebaseApp(): FirebaseApp | null {
   }
 
   if (!isFirebaseConfigured()) {
-    if (import.meta.env.DEV) {
+    if (import.meta.env.DEV && !isSupabaseConfigured()) {
       console.info(
         "[DSC Firebase] Client configuration is not set in environment. Running in unconfigured fallback mode."
       );

@@ -52,7 +52,7 @@ export function Reveal({
   className?: string;
   children: React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLElement>, "onAnimationStart" | "onDrag" | "onDragStart" | "onDragEnd">) {
-  const Comp = motion[as] as React.ElementType;
+  const Comp = motion[as] as React.ComponentType<Record<string, unknown>>;
   return (
     <Comp
       initial="hidden"
@@ -78,7 +78,7 @@ export function RevealItem({
   className?: string;
   children: React.ReactNode;
 } & Omit<React.HTMLAttributes<HTMLElement>, "onAnimationStart" | "onDrag" | "onDragStart" | "onDragEnd">) {
-  const Comp = motion[as] as React.ElementType;
+  const Comp = motion[as] as React.ComponentType<Record<string, unknown>>;
   return (
     <Comp variants={revealVariants} className={className} {...rest}>
       {children}

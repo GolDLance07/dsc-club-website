@@ -1,8 +1,12 @@
-import React, { useRef } from "react";
+import React, { Suspense, lazy, useRef } from "react";
 import { ArrowRight, ArrowDown } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { useIntroDone } from "@/hooks/useIntro";
+
+const HeroNeuralBackdrop = lazy(() =>
+  import("./HeroNeuralBackdrop").then((m) => ({ default: m.HeroNeuralBackdrop })),
+);
 
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -36,8 +40,16 @@ export const SiloHero: React.FC = () => {
     <section
       ref={sectionRef}
       aria-labelledby="hero-title"
-      className="relative w-full pt-10 sm:pt-16 pb-12 sm:pb-16 px-4 sm:px-8 max-w-7xl mx-auto"
+      className="relative w-full pt-10 sm:pt-16 pb-12 sm:pb-16 px-4 sm:px-8 max-w-7xl mx-auto overflow-hidden"
     >
+      {/* 3D Neural Network / Latent-Space Background (zero layout/click impact) */}
+      {!reduce && (
+        <Suspense fallback={null}>
+          <HeroNeuralBackdrop />
+        </Suspense>
+      )}
+
+      <div className="relative z-10">
       {/* Metadata row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pb-4 border-b border-slate-300 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.2em] text-slate-500">
         <span className="font-bold text-wb-blue">DATA SCIENCE CLUB // VIT BHOPAL</span>
@@ -89,6 +101,7 @@ export const SiloHero: React.FC = () => {
         </div>
       </motion.div>
       </motion.div>
+      </div>
     </section>
   );
 };

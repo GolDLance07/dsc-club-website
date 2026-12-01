@@ -150,6 +150,8 @@ export const SiloVectorPlayground: React.FC = () => {
 
     resize();
     window.addEventListener("resize", resize);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(resize) : null;
+    ro?.observe(canvas);
 
     const render = () => {
       const rect = canvas.getBoundingClientRect();
@@ -345,6 +347,7 @@ export const SiloVectorPlayground: React.FC = () => {
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
+      ro?.disconnect();
     };
   }, []);
 
